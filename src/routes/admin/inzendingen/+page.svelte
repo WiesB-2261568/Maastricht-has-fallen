@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import * as Card from '$lib/components/ui/card/index.js';
+	import * as Popover from '$lib/components/ui/popover/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Separator } from '$lib/components/ui/separator/index.js';
@@ -16,8 +17,19 @@
 		MessageSquare,
 		Calendar,
 		Loader2,
-		ImageOff
+		ImageOff,
+		Info,
+		X,
+		ZoomIn
 	} from '@lucide/svelte';
+
+	type OpdrachtFull = {
+		id: number;
+		title: string;
+		zone: number;
+		points: number;
+		description: string;
+	};
 
 	type Inzending = {
 		id: number;
@@ -27,12 +39,7 @@
 		note: string | null;
 		status: 'pending' | 'approved' | 'rejected';
 		submittedAt: Date;
-		opdracht: {
-			id: number;
-			title: string;
-			zone: number;
-			points: number;
-		};
+		opdracht: OpdrachtFull;
 		team: {
 			id: number;
 			name: string;
@@ -51,6 +58,15 @@
 	let filter = $state<Filter>('pending');
 	let processing = $state<number | null>(null);
 	let imageErrors = $state<Set<number>>(new Set());
+	let lightbox = $state<string | null>(null);
+
+	function openLightbox(photoPath: string) {
+		lightbox = photoPath;
+	}
+
+	function closeLightbox() {
+		lightbox = null;
+	}
 
 	const filtered = $derived(
 		filter === 'all' ? data.inzendingen : data.inzendingen.filter((i) => i.status === filter)
@@ -145,7 +161,7 @@
 		{:else}
 			<div class="flex flex-col gap-4">
 				{#each filtered as item (item.id)}
-					<Card.Root class="overflow-hidden border-border/60">
+					<Card.Root class="border-border/60 pt-0">
 						<!-- Card top bar: opdracht info + status -->
 						<div
 							class="flex flex-wrap items-start justify-between gap-3 border-b border-border/40 bg-muted/30 px-5 py-3"
@@ -154,6 +170,24 @@
 								<Badge variant="outline" class="text-xs">Zone {item.opdracht.zone}</Badge>
 								<span class="text-sm font-semibold text-foreground">{item.opdracht.title}</span>
 								<Badge variant="secondary" class="text-xs">{item.opdracht.points} pt</Badge>
+								<!-- Description popover -->
+								<Popover.Root>
+									<Popover.Trigger>
+										{#snippet child({ props })}
+											<button
+												{...props}
+												class="rounded-md p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+												aria-label="Beschrijving bekijken"
+											>
+												<Info class="h-3.5 w-3.5" />
+											</button>
+										{/snippet}
+									</Popover.Trigger>
+									<Popover.Content class="max-w-xs text-sm">
+										<p class="mb-1 font-medium text-foreground">{item.opdracht.title}</p>
+										<p class="leading-relaxed text-muted-foreground">{item.opdracht.description}</p>
+									</Popover.Content>
+								</Popover.Root>
 							</div>
 							<div class="flex items-center gap-2">
 								{#if item.status === 'pending'}
@@ -179,21 +213,21 @@
 
 						<div class="flex flex-col gap-0 sm:flex-row">
 							<!-- Photo -->
-							<div class="w-full shrink-0 sm:w-48">
+							<div class="w-full shrink-0 p-4 sm:w-48 sm:py-4 sm:pr-0 sm:pl-4">
 								{#if imageErrors.has(item.id)}
-									<div class="flex h-full min-h-36 items-center justify-center bg-muted/50">
+									<div
+										class="flex h-full min-h-36 items-center justify-center rounded-lg bg-muted/50"
+									>
 										<div class="flex flex-col items-center gap-2 text-muted-foreground">
 											<ImageOff class="h-8 w-8" />
 											<span class="text-xs">Foto niet beschikbaar</span>
 										</div>
 									</div>
 								{:else}
-									<a
-										href="/api/uploads/{item.photoPath}"
-										target="_blank"
-										rel="noopener noreferrer"
-										class="block h-full"
-										title="Foto openen op volledig scherm"
+									<button
+										onclick={() => openLightbox(item.photoPath)}
+										class="group relative block h-full w-full overflow-hidden rounded-lg focus:outline-none"
+										aria-label="Vergroot foto"
 									>
 										<img
 											src="/api/uploads/{item.photoPath}"
@@ -202,7 +236,14 @@
 											style="max-height: 220px;"
 											onerror={() => handleImageError(item.id)}
 										/>
-									</a>
+										<div
+											class="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/30"
+										>
+											<ZoomIn
+												class="h-7 w-7 scale-75 text-white opacity-0 drop-shadow transition-all group-hover:scale-100 group-hover:opacity-100"
+											/>
+										</div>
+									</button>
 								{/if}
 							</div>
 
@@ -342,3 +383,36 @@
 		{/if}
 	</div>
 </div>
+
+<!-- Lightbox — single instance outside the loop -->
+{#if lightbox}
+	<div
+		role="dialog"
+		aria-modal="true"
+		aria-label="Foto vergroot"
+		class="fixed inset-0 z-50 flex items-center justify-center p-4"
+	>
+		<!-- Backdrop -->
+		<button
+			class="absolute inset-0 h-full w-full cursor-default bg-black/80 backdrop-blur-sm"
+			onclick={closeLightbox}
+			aria-label="Lightbox sluiten"
+		></button>
+
+		<!-- Close button -->
+		<button
+			onclick={closeLightbox}
+			class="absolute top-4 right-4 z-10 rounded-full bg-white/10 p-2 text-white transition-colors hover:bg-white/20"
+			aria-label="Sluiten"
+		>
+			<X class="h-5 w-5" />
+		</button>
+
+		<!-- Image (above backdrop via z-10) -->
+		<img
+			src="/api/uploads/{lightbox}"
+			alt="Vergroot bewijs foto"
+			class="relative z-10 max-h-[90vh] max-w-full rounded-lg object-contain shadow-2xl"
+		/>
+	</div>
+{/if}
