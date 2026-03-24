@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -21,7 +21,19 @@ export const load: PageServerLoad = async ({ parent }) => {
     ? await db.select().from(inzending).where(eq(inzending.teamId, team.id))
     : [];
 
-  return { opdrachten, submissions };
+  // Calculate team total points from approved submissions
+  let teamPoints = 0;
+  if (team) {
+    const result = await db.execute(sql`
+      SELECT COALESCE(SUM(o.points), 0)::int AS total_points
+      FROM inzending i
+      JOIN opdracht o ON o.id = i.opdracht_id
+      WHERE i.team_id = ${team.id} AND i.status = 'approved'
+    `);
+    teamPoints = (result as unknown as { total_points: number }[])[0]?.total_points ?? 0;
+  }
+
+  return { opdrachten, submissions, teamPoints };
 };
 
 export const actions: Actions = {
@@ -63,7 +75,7 @@ export const actions: Actions = {
 
     const allowedMimes: Record<string, string> = {
       'image/jpeg': 'jpg',
-      'image/png':  'png',
+      'image/png': 'png',
       'image/webp': 'webp',
       'image/heic': 'heic',
       'image/heif': 'heif',

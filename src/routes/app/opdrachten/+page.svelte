@@ -17,7 +17,8 @@
 		XCircle,
 		Loader2,
 		AlertCircle,
-		ImagePlus
+		ImagePlus,
+		Trophy
 	} from '@lucide/svelte';
 
 	type Opdracht = {
@@ -44,7 +45,7 @@
 		data,
 		form
 	}: {
-		data: { opdrachten: Opdracht[]; submissions: Inzending[] };
+		data: { opdrachten: Opdracht[]; submissions: Inzending[]; teamPoints: number };
 		form: { success?: boolean; opdrachtId?: number | null; error?: string } | null;
 	} = $props();
 
@@ -148,7 +149,13 @@
 				<MapPin class="h-4 w-4 text-muted-foreground" />
 				<span class="text-sm text-muted-foreground">Maastricht</span>
 			</div>
-			<h1 class="text-2xl font-bold tracking-tight text-foreground md:text-3xl">Opdrachten</h1>
+			<div class="flex items-center justify-between gap-4">
+				<h1 class="text-2xl font-bold tracking-tight text-foreground md:text-3xl">Opdrachten</h1>
+				<Badge variant="secondary" class="shrink-0 gap-1.5 px-3 py-1.5 text-sm">
+					<Trophy class="h-3.5 w-3.5" />
+					{data.teamPoints} punten
+				</Badge>
+			</div>
 			<p class="mt-2 text-sm text-muted-foreground md:text-base">
 				Kies een opdracht, trek de stad in en dien je bewijs in.
 			</p>
