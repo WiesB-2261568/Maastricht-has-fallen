@@ -11,7 +11,8 @@
 		ArrowLeft,
 		ClipboardList,
 		Menu,
-		X
+		X,
+		Inbox
 	} from '@lucide/svelte';
 	import { page } from '$app/state';
 
@@ -25,7 +26,8 @@
 
 	const navItems = [
 		{ href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
-		{ href: '/admin/opdrachten', label: 'Opdrachten', icon: ClipboardList, exact: false }
+		{ href: '/admin/opdrachten', label: 'Opdrachten', icon: ClipboardList, exact: false },
+		{ href: '/admin/inzendingen', label: 'Inzendingen', icon: Inbox, exact: false }
 	];
 
 	function isActive(href: string, exact: boolean) {

@@ -2,6 +2,8 @@ import { fail } from '@sveltejs/kit';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { fileTypeFromBuffer } from 'file-type';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '$lib/server/db';
 import { inzending, opdracht, teamMember } from '$lib/server/db/schema';
@@ -50,15 +52,29 @@ export const actions: Actions = {
       return fail(400, { opdrachtId, error: 'Een foto is verplicht.' });
     }
 
-    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
-    if (!allowedTypes.includes(photo.type.toLowerCase())) {
-      return fail(400, { opdrachtId, error: 'Alleen afbeeldingen zijn toegestaan (JPG, PNG, WEBP, HEIC).' });
-    }
-
     const maxSize = 10 * 1024 * 1024; // 10 MB
     if (photo.size > maxSize) {
       return fail(400, { opdrachtId, error: 'De foto mag maximaal 10 MB zijn.' });
     }
+
+    // Read the buffer once and inspect the actual magic bytes — not the client-supplied MIME type
+    const buffer = Buffer.from(await photo.arrayBuffer());
+    const detected = await fileTypeFromBuffer(buffer);
+
+    const allowedMimes: Record<string, string> = {
+      'image/jpeg': 'jpg',
+      'image/png':  'png',
+      'image/webp': 'webp',
+      'image/heic': 'heic',
+      'image/heif': 'heif',
+    };
+
+    if (!detected || !(detected.mime in allowedMimes)) {
+      return fail(400, { opdrachtId, error: 'Alleen echte afbeeldingen zijn toegestaan (JPG, PNG, WEBP, HEIC).' });
+    }
+
+    // Use the extension derived from the detected type — never trust the filename
+    const safeExt = allowedMimes[detected.mime];
 
     // Check for existing non-rejected submission
     const existing = await db.query.inzending.findFirst({
@@ -73,13 +89,11 @@ export const actions: Actions = {
       return fail(400, { opdrachtId, error: 'Jullie team heeft deze opdracht al ingediend.' });
     }
 
-    // Save photo
-    const ext = photo.name.split('.').pop()?.toLowerCase() ?? 'jpg';
-    const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-    const uploadsDir = join(process.cwd(), 'static', 'uploads');
+    // Save photo to private uploads/ directory (outside static/)
+    const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${safeExt}`;
+    const uploadsDir = join(process.cwd(), 'uploads');
     await mkdir(uploadsDir, { recursive: true });
-    const buffer = await photo.arrayBuffer();
-    await writeFile(join(uploadsDir, filename), Buffer.from(buffer));
+    await writeFile(join(uploadsDir, filename), buffer);
 
     const lat = parseFloat(latStr);
     const lng = parseFloat(lngStr);
@@ -88,7 +102,7 @@ export const actions: Actions = {
       opdrachtId,
       teamId: membership.teamId,
       submittedBy: locals.user.id,
-      photoPath: `/uploads/${filename}`,
+      photoPath: filename,
       latitude: isNaN(lat) ? null : lat,
       longitude: isNaN(lng) ? null : lng,
       note: note || null
