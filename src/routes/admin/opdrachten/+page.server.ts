@@ -1,9 +1,10 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '$lib/server/db';
 import { opdracht } from '$lib/server/db/schema';
 import { isAdmin } from '$lib/server/admin';
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc } from 'drizzle-orm';
 
 export const load: PageServerLoad = async () => {
 	const opdrachten = await db
@@ -80,5 +81,28 @@ export const actions: Actions = {
 		await db.delete(opdracht).where(eq(opdracht.id, id));
 
 		redirect(303, '/admin/opdrachten');
+	},
+
+	toggle: async ({ request, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Niet ingelogd' });
+		if (!isAdmin(locals.user.email)) return fail(403, { error: 'Geen toegang' });
+
+		const formData = await request.formData();
+		const idRaw = (formData.get('id') as string | null) ?? '';
+		const activeRaw = formData.get('active') as string | null;
+
+		const id = parseInt(idRaw, 10);
+		if (isNaN(id)) {
+			return fail(400, { error: 'Ongeldig ID' });
+		}
+
+		const currentActive = activeRaw === 'true';
+
+		await db
+			.update(opdracht)
+			.set({ active: !currentActive })
+			.where(eq(opdracht.id, id));
+
+		return { success: true };
 	}
 };

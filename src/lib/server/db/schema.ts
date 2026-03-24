@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, timestamp } from 'drizzle-orm/pg-core';
+import { pgTable, serial, integer, text, timestamp, boolean } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 import { user } from './auth.schema';
 
@@ -55,6 +55,7 @@ export const opdracht = pgTable('opdracht', {
   description: text('description').notNull(),
   points: integer('points').notNull().default(10),
   zone: integer('zone').notNull(), // 1-4
+  active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   createdBy: text('created_by')
     .notNull()

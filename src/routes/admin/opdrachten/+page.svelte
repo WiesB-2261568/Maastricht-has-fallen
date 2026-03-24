@@ -9,6 +9,7 @@
 	import { Textarea } from '$lib/components/ui/textarea/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Separator } from '$lib/components/ui/separator/index.js';
+	import { Switch } from '$lib/components/ui/switch/index.js';
 	import { Plus, Trash2, ClipboardList, MapPin, Loader2, AlertCircle } from '@lucide/svelte';
 
 	type Opdracht = {
@@ -17,6 +18,7 @@
 		description: string;
 		points: number;
 		zone: number;
+		active: boolean;
 		createdAt: Date;
 		createdBy: string;
 	};
@@ -43,6 +45,7 @@
 	let deleting = $state(false);
 	let selectedZone = $state(1);
 	let deleteTarget = $state<{ id: number; title: string } | null>(null);
+	let toggleForms = $state<Record<number, HTMLFormElement>>({});
 
 	const groupedZones = $derived(
 		[1, 2, 3, 4]
@@ -122,7 +125,11 @@
 
 						<div class="grid gap-4 md:grid-cols-2 md:gap-5 xl:grid-cols-3">
 							{#each items as item (item.id)}
-								<Card.Root class="flex flex-col border-border/50">
+								<Card.Root
+									class="flex flex-col border-border/50 transition-opacity {item.active
+										? ''
+										: 'opacity-50'}"
+								>
 									<Card.Header class="pb-2">
 										<div class="flex items-start justify-between gap-2">
 											<Card.Title class="line-clamp-2 text-base leading-snug">
@@ -141,8 +148,31 @@
 										<p class="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
 											{item.description}
 										</p>
-										<div class="mt-auto">
+										<div class="mt-auto flex items-center justify-between gap-2">
 											<Badge variant="secondary" class="text-xs">{item.points} punten</Badge>
+											<form
+												method="POST"
+												action="?/toggle"
+												bind:this={toggleForms[item.id]}
+												use:enhance={() => {
+													return async ({ update }) => {
+														await update({ reset: false });
+													};
+												}}
+												class="flex items-center gap-2"
+											>
+												<input type="hidden" name="id" value={item.id} />
+												<input type="hidden" name="active" value={item.active} />
+												<div
+													class="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground"
+												>
+													<span>{item.active ? 'Actief' : 'Inactief'}</span>
+													<Switch
+														checked={item.active}
+														onCheckedChange={() => toggleForms[item.id]?.requestSubmit()}
+													/>
+												</div>
+											</form>
 										</div>
 									</Card.Content>
 								</Card.Root>
