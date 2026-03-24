@@ -20,7 +20,7 @@ export const auth = betterAuth({
     user: {
       create: {
         before: async (user) => {
-          if (!user.email.endsWith('@scoutinglommel.be')) {
+          if (env.RESTRICT_EMAIL_DOMAIN !== 'false' && !user.email.endsWith('@scoutinglommel.be')) {
             throw new APIError('FORBIDDEN', {
               message: 'Alleen @scoutinglommel.be accounts hebben toegang tot dit platform.'
             });

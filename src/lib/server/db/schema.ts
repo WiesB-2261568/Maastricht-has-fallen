@@ -49,4 +49,23 @@ export const teamMemberRelations = relations(teamMember, ({ one }) => ({
   })
 }));
 
+export const opdracht = pgTable('opdracht', {
+  id: serial('id').primaryKey(),
+  title: text('title').notNull(),
+  description: text('description').notNull(),
+  points: integer('points').notNull().default(10),
+  zone: integer('zone').notNull(), // 1-4
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  createdBy: text('created_by')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' })
+});
+
+export const opdrachtRelations = relations(opdracht, ({ one }) => ({
+  creator: one(user, {
+    fields: [opdracht.createdBy],
+    references: [user.id]
+  })
+}));
+
 export * from './auth.schema';

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { LayoutServerLoad } from './$types';
 import { db } from '$lib/server/db';
 import { teamMember } from '$lib/server/db/schema';
+import { isAdmin } from '$lib/server/admin';
 
 export const load: LayoutServerLoad = async ({ locals, url }) => {
   if (!locals.user) {
@@ -27,6 +28,7 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
   return {
     user: locals.user,
     team: membership?.team ?? null,
-    role: membership?.role ?? null
+    role: membership?.role ?? null,
+    isAdmin: isAdmin(locals.user.email)
   };
 };
