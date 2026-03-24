@@ -26,6 +26,7 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 
   return {
     user: locals.user,
-    team: membership?.team ?? null
+    team: membership?.team ?? null,
+    role: membership?.role ?? null
   };
 };

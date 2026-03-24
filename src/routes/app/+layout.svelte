@@ -1,13 +1,41 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	type TeamData = {
+		id: number;
+		name: string;
+		code: string;
+		createdAt: Date;
+		createdBy: string;
+	};
+
+	type PageData = {
+		user: { id: string; name: string; email: string; image?: string | null };
+		team: TeamData | null;
+		role: 'leader' | 'member' | null;
+	};
 	import { signOut } from '$lib/auth-client';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Separator } from '$lib/components/ui/separator/index.js';
-	import { ClipboardList, Trophy, LogOut, MapPin, Menu, X } from '@lucide/svelte';
+	import { Badge } from '$lib/components/ui/badge/index.js';
+	import {
+		ClipboardList,
+		Trophy,
+		LogOut,
+		MapPin,
+		Menu,
+		X,
+		Users,
+		Copy,
+		Check,
+		Crown
+	} from '@lucide/svelte';
 	import { page } from '$app/state';
 
-	let { data, children } = $props();
+	let { data, children }: { data: PageData; children: Snippet } = $props();
 
 	let mobileMenuOpen = $state(false);
+	let codeCopied = $state(false);
 
 	let isOnboarding = $derived(page.url.pathname === '/app/onboarding');
 
@@ -28,6 +56,13 @@
 				}
 			}
 		});
+	}
+
+	async function copyCode() {
+		if (!data.team?.code) return;
+		await navigator.clipboard.writeText(data.team.code);
+		codeCopied = true;
+		setTimeout(() => (codeCopied = false), 2000);
 	}
 </script>
 
@@ -67,6 +102,39 @@
 
 			<!-- Right side -->
 			<div class="flex items-center gap-2">
+				{#if !isOnboarding && data.team}
+					<!-- Team badge (desktop) -->
+					<div class="hidden items-center gap-1.5 md:flex">
+						<div
+							class="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/50 px-2.5 py-1"
+						>
+							{#if data.role === 'leader'}
+								<Crown class="h-3 w-3 text-muted-foreground" />
+							{:else}
+								<Users class="h-3 w-3 text-muted-foreground" />
+							{/if}
+							<span class="max-w-28 truncate text-xs font-medium text-foreground">
+								{data.team.name}
+							</span>
+							<Separator orientation="vertical" class="h-3" />
+							<button
+								onclick={copyCode}
+								title="Kopieer teamcode"
+								class="flex items-center gap-1 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground"
+							>
+								<span class="tracking-wider">{data.team.code}</span>
+								{#if codeCopied}
+									<Check class="h-3 w-3 text-green-500" />
+								{:else}
+									<Copy class="h-3 w-3" />
+								{/if}
+							</button>
+						</div>
+					</div>
+
+					<Separator orientation="vertical" class="hidden h-5 md:block" />
+				{/if}
+
 				<!-- User info (desktop) -->
 				<div class="hidden items-center gap-2 md:flex" class:!flex={isOnboarding}>
 					{#if data.user?.image}
@@ -122,6 +190,7 @@
 		<!-- Mobile menu -->
 		{#if mobileMenuOpen && !isOnboarding}
 			<div class="border-t border-border/40 bg-background px-4 py-3 md:hidden">
+				<!-- User info -->
 				<div class="flex items-center gap-3 pb-3">
 					{#if data.user?.image}
 						<img
@@ -142,6 +211,45 @@
 						<span class="text-xs text-muted-foreground">{data.user?.email}</span>
 					</div>
 				</div>
+
+				<!-- Team info (mobile) -->
+				{#if data.team}
+					<div class="mb-3 rounded-lg border border-border/60 bg-muted/40 px-3 py-2.5">
+						<div class="mb-1.5 flex items-center justify-between">
+							<div class="flex items-center gap-1.5">
+								{#if data.role === 'leader'}
+									<Crown class="h-3.5 w-3.5 text-muted-foreground" />
+								{:else}
+									<Users class="h-3.5 w-3.5 text-muted-foreground" />
+								{/if}
+								<span class="text-xs font-medium text-foreground">{data.team.name}</span>
+							</div>
+							<Badge variant="secondary" class="text-xs">
+								{data.role === 'leader' ? 'Leider' : 'Lid'}
+							</Badge>
+						</div>
+						<div class="flex items-center justify-between">
+							<div class="flex items-center gap-1.5">
+								<span class="text-xs text-muted-foreground">Code:</span>
+								<span class="font-mono text-xs font-medium tracking-wider text-foreground">
+									{data.team.code}
+								</span>
+							</div>
+							<button
+								onclick={copyCode}
+								class="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+							>
+								{#if codeCopied}
+									<Check class="h-3.5 w-3.5 text-green-500" />
+									<span class="text-green-500">Gekopieerd!</span>
+								{:else}
+									<Copy class="h-3.5 w-3.5" />
+									<span>Kopieer</span>
+								{/if}
+							</button>
+						</div>
+					</div>
+				{/if}
 
 				<Separator class="mb-3" />
 
