@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, timestamp, boolean } from 'drizzle-orm/pg-core';
+import { pgTable, serial, integer, text, timestamp, boolean, doublePrecision } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 import { user } from './auth.schema';
 
@@ -62,9 +62,46 @@ export const opdracht = pgTable('opdracht', {
     .references(() => user.id, { onDelete: 'cascade' })
 });
 
-export const opdrachtRelations = relations(opdracht, ({ one }) => ({
+export const opdrachtRelations = relations(opdracht, ({ one, many }) => ({
   creator: one(user, {
     fields: [opdracht.createdBy],
+    references: [user.id]
+  }),
+  inzendingen: many(inzending)
+}));
+
+export const inzending = pgTable('inzending', {
+  id: serial('id').primaryKey(),
+  opdrachtId: integer('opdracht_id')
+    .notNull()
+    .references(() => opdracht.id, { onDelete: 'cascade' }),
+  teamId: integer('team_id')
+    .notNull()
+    .references(() => team.id, { onDelete: 'cascade' }),
+  submittedBy: text('submitted_by')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  photoPath: text('photo_path').notNull(),
+  latitude: doublePrecision('latitude'),
+  longitude: doublePrecision('longitude'),
+  note: text('note'),
+  status: text('status', { enum: ['pending', 'approved', 'rejected'] })
+    .notNull()
+    .default('pending'),
+  submittedAt: timestamp('submitted_at').defaultNow().notNull()
+});
+
+export const inzendingRelations = relations(inzending, ({ one }) => ({
+  opdracht: one(opdracht, {
+    fields: [inzending.opdrachtId],
+    references: [opdracht.id]
+  }),
+  team: one(team, {
+    fields: [inzending.teamId],
+    references: [team.id]
+  }),
+  submitter: one(user, {
+    fields: [inzending.submittedBy],
     references: [user.id]
   })
 }));

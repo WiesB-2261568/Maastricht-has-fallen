@@ -1,7 +1,24 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import * as Card from '$lib/components/ui/card/index.js';
+	import * as Sheet from '$lib/components/ui/sheet/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
-	import { MapPin, ClipboardList } from '@lucide/svelte';
+	import { Button } from '$lib/components/ui/button/index.js';
+	import { Label } from '$lib/components/ui/label/index.js';
+	import { Textarea } from '$lib/components/ui/textarea/index.js';
+	import { Separator } from '$lib/components/ui/separator/index.js';
+	import {
+		MapPin,
+		ClipboardList,
+		Camera,
+		Navigation,
+		CheckCircle2,
+		Clock,
+		XCircle,
+		Loader2,
+		AlertCircle,
+		ImagePlus
+	} from '@lucide/svelte';
 
 	type Opdracht = {
 		id: number;
@@ -12,7 +29,34 @@
 		createdAt: Date;
 	};
 
-	let { data }: { data: { opdrachten: Opdracht[] } } = $props();
+	type Inzending = {
+		id: number;
+		opdrachtId: number;
+		status: 'pending' | 'approved' | 'rejected';
+		photoPath: string;
+		latitude: number | null;
+		longitude: number | null;
+		note: string | null;
+		submittedAt: Date;
+	};
+
+	let {
+		data,
+		form
+	}: {
+		data: { opdrachten: Opdracht[]; submissions: Inzending[] };
+		form: { success?: boolean; opdrachtId?: number | null; error?: string } | null;
+	} = $props();
+
+	// Sheet state
+	let submitTarget = $state<Opdracht | null>(null);
+	let submitting = $state(false);
+	let photoPreview = $state<string | null>(null);
+	let photoError = $state<string | null>(null);
+	let gpsCoords = $state<{ lat: number; lng: number } | null>(null);
+	let gpsLoading = $state(false);
+	let gpsError = $state<string | null>(null);
+	let submitError = $state<string | null>(null);
 
 	const groupedZones = $derived(
 		[1, 2, 3, 4]
@@ -22,6 +66,74 @@
 			}))
 			.filter((g) => g.items.length > 0)
 	);
+
+	function getSubmission(opdrachtId: number): Inzending | undefined {
+		return data.submissions.find((s) => s.opdrachtId === opdrachtId);
+	}
+
+	function openSheet(item: Opdracht) {
+		submitTarget = item;
+		photoPreview = null;
+		photoError = null;
+		gpsCoords = null;
+		gpsError = null;
+		submitError = null;
+		requestGps();
+	}
+
+	function closeSheet() {
+		submitTarget = null;
+	}
+
+	function handlePhotoChange(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		photoError = null;
+		if (!file) {
+			photoPreview = null;
+			return;
+		}
+		if (file.size > 10 * 1024 * 1024) {
+			photoError = 'De foto mag maximaal 10 MB zijn.';
+			input.value = '';
+			photoPreview = null;
+			return;
+		}
+		const reader = new FileReader();
+		reader.onload = (ev) => (photoPreview = ev.target?.result as string);
+		reader.readAsDataURL(file);
+	}
+
+	function requestGps() {
+		if (!navigator.geolocation) {
+			gpsError = 'Jouw browser ondersteunt geen locatiebepaling.';
+			return;
+		}
+		gpsLoading = true;
+		gpsError = null;
+		navigator.geolocation.getCurrentPosition(
+			(pos) => {
+				gpsCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+				gpsLoading = false;
+			},
+			() => {
+				gpsError = 'Kon locatie niet ophalen. Controleer je browserinstellingen.';
+				gpsLoading = false;
+			},
+			{ timeout: 10000, enableHighAccuracy: true }
+		);
+	}
+
+	// Show error from server in sheet
+	$effect(() => {
+		if (form?.error && form?.opdrachtId !== undefined) {
+			submitError = form.error;
+			if (form.opdrachtId !== null) {
+				const target = data.opdrachten.find((o) => o.id === form!.opdrachtId);
+				if (target) submitTarget = target;
+			}
+		}
+	});
 </script>
 
 <svelte:head>
@@ -56,13 +168,10 @@
 					</p>
 				</Card.Content>
 			</Card.Root>
-
-			<!-- Grouped by zone -->
 		{:else}
 			<div class="space-y-8 md:space-y-10">
 				{#each groupedZones as { zone, items } (zone)}
 					<section>
-						<!-- Zone header -->
 						<div class="mb-4 flex items-center gap-3">
 							<div class="flex items-center gap-2">
 								<MapPin class="h-4 w-4 text-muted-foreground" />
@@ -74,10 +183,15 @@
 							</Badge>
 						</div>
 
-						<!-- Cards -->
 						<div class="grid gap-4 md:grid-cols-2 md:gap-5">
 							{#each items as item (item.id)}
-								<Card.Root class="flex flex-col border-border/50">
+								{@const submission = getSubmission(item.id)}
+								<Card.Root
+									class="flex flex-col border-border/50 transition-opacity {submission?.status ===
+									'approved'
+										? 'opacity-75'
+										: ''}"
+								>
 									<Card.Header class="pb-2">
 										<Card.Title class="line-clamp-2 text-base leading-snug">
 											{item.title}
@@ -87,8 +201,46 @@
 										<p class="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
 											{item.description}
 										</p>
-										<div class="mt-auto">
+
+										<div class="mt-auto flex items-center justify-between gap-2">
 											<Badge variant="secondary" class="text-xs">{item.points} punten</Badge>
+
+											<!-- Status / action -->
+											{#if submission?.status === 'approved'}
+												<Badge
+													class="gap-1.5 bg-green-500/15 text-green-700 hover:bg-green-500/15 dark:text-green-400"
+												>
+													<CheckCircle2 class="h-3 w-3" />
+													Goedgekeurd
+												</Badge>
+											{:else if submission?.status === 'pending'}
+												<Badge variant="secondary" class="gap-1.5">
+													<Clock class="h-3 w-3" />
+													In behandeling
+												</Badge>
+											{:else if submission?.status === 'rejected'}
+												<div class="flex items-center gap-2">
+													<Badge
+														class="gap-1.5 bg-destructive/10 text-destructive hover:bg-destructive/10"
+													>
+														<XCircle class="h-3 w-3" />
+														Afgewezen
+													</Badge>
+													<Button
+														size="sm"
+														variant="outline"
+														class="h-7 px-2.5 text-xs"
+														onclick={() => openSheet(item)}
+													>
+														Opnieuw
+													</Button>
+												</div>
+											{:else}
+												<Button size="sm" class="gap-1.5" onclick={() => openSheet(item)}>
+													<Camera class="h-3.5 w-3.5" />
+													Voltooien
+												</Button>
+											{/if}
 										</div>
 									</Card.Content>
 								</Card.Root>
@@ -100,3 +252,187 @@
 		{/if}
 	</div>
 </div>
+
+<!-- Submit sheet -->
+<Sheet.Root
+	open={submitTarget !== null}
+	onOpenChange={(v: boolean) => {
+		if (!v) closeSheet();
+	}}
+>
+	<Sheet.Content side="right" class="flex w-full flex-col p-0 sm:max-w-md">
+		<!-- Fixed header -->
+		<Sheet.Header class="shrink-0 border-b border-border/40 px-6 py-4">
+			<Sheet.Title class="line-clamp-1">{submitTarget?.title ?? 'Opdracht voltooien'}</Sheet.Title>
+			<Sheet.Description>
+				Maak een foto als bewijs. Je locatie wordt automatisch meegestuurd.
+			</Sheet.Description>
+		</Sheet.Header>
+
+		<!-- Scrollable form -->
+		<form
+			method="POST"
+			action="?/submit"
+			enctype="multipart/form-data"
+			class="flex flex-1 flex-col overflow-y-auto"
+			use:enhance={() => {
+				submitting = true;
+				submitError = null;
+				return async ({ result, update }) => {
+					submitting = false;
+					if (result.type === 'success') {
+						closeSheet();
+					}
+					await update({ reset: false });
+				};
+			}}
+		>
+			<div class="flex flex-col gap-5 px-6 py-5">
+				<input type="hidden" name="opdrachtId" value={submitTarget?.id ?? ''} />
+				<input type="hidden" name="latitude" value={gpsCoords?.lat ?? ''} />
+				<input type="hidden" name="longitude" value={gpsCoords?.lng ?? ''} />
+
+				<!-- Server error -->
+				{#if submitError}
+					<div
+						class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+					>
+						<AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />
+						{submitError}
+					</div>
+				{/if}
+
+				<!-- Photo upload -->
+				<div class="flex flex-col gap-2">
+					<Label for="photo">
+						Foto <span class="text-destructive">*</span>
+					</Label>
+
+					{#if photoPreview}
+						<!-- Preview -->
+						<div class="relative overflow-hidden rounded-lg border border-border">
+							<img
+								src={photoPreview}
+								alt="Voorvertoning"
+								class="w-full object-cover"
+								style="max-height: 220px;"
+							/>
+							<button
+								type="button"
+								onclick={() => {
+									photoPreview = null;
+								}}
+								class="absolute top-2 right-2 rounded-md bg-background/80 p-1.5 text-xs text-muted-foreground backdrop-blur-sm hover:text-foreground"
+							>
+								Wijzigen
+							</button>
+						</div>
+					{:else}
+						<label
+							for="photo"
+							class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-4 py-8 text-center transition-colors hover:bg-muted/50"
+						>
+							<ImagePlus class="h-8 w-8 text-muted-foreground" />
+							<span class="text-sm font-medium text-foreground">Klik om een foto te kiezen</span>
+							<span class="text-xs text-muted-foreground">of maak een foto met je camera</span>
+							<span class="text-xs text-muted-foreground">JPG, PNG, WEBP, HEIC — max 10 MB</span>
+						</label>
+					{/if}
+
+					<input
+						id="photo"
+						name="photo"
+						type="file"
+						accept="image/*"
+						capture="environment"
+						required
+						onchange={handlePhotoChange}
+						class="sr-only"
+					/>
+
+					{#if photoError}
+						<p class="text-xs text-destructive">{photoError}</p>
+					{/if}
+				</div>
+
+				<!-- GPS location -->
+				<div class="flex flex-col gap-2">
+					<Label>Locatie</Label>
+					{#if gpsLoading}
+						<div
+							class="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground"
+						>
+							<Loader2 class="h-4 w-4 shrink-0 animate-spin" />
+							Locatie ophalen...
+						</div>
+					{:else if gpsCoords}
+						<div class="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2.5">
+							<div class="flex items-center gap-2 text-sm">
+								<Navigation class="h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
+								<span class="font-mono text-xs text-foreground">
+									{gpsCoords.lat.toFixed(6)}, {gpsCoords.lng.toFixed(6)}
+								</span>
+							</div>
+							<button
+								type="button"
+								onclick={requestGps}
+								class="text-xs text-muted-foreground hover:text-foreground"
+							>
+								Vernieuwen
+							</button>
+						</div>
+					{:else}
+						<div class="flex flex-col gap-2">
+							{#if gpsError}
+								<div
+									class="flex items-start gap-2 rounded-lg bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground"
+								>
+									<AlertCircle class="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+									{gpsError}
+								</div>
+							{/if}
+							<Button type="button" variant="outline" size="sm" onclick={requestGps} class="gap-2">
+								<Navigation class="h-4 w-4" />
+								Locatie ophalen
+							</Button>
+						</div>
+					{/if}
+				</div>
+
+				<!-- Optional note -->
+				<div class="flex flex-col gap-2">
+					<Label for="note">Opmerking <span class="text-muted-foreground">(optioneel)</span></Label>
+					<Textarea
+						id="note"
+						name="note"
+						placeholder="Voeg een opmerking toe voor de admin..."
+						rows={3}
+					/>
+				</div>
+			</div>
+
+			<!-- Fixed footer -->
+			<div class="mt-auto shrink-0 border-t border-border/40 px-6 py-4">
+				<div class="flex gap-2">
+					<Button type="button" variant="outline" class="flex-1" onclick={closeSheet}>
+						Annuleren
+					</Button>
+					<Button type="submit" class="flex-1 gap-2" disabled={submitting || !photoPreview}>
+						{#if submitting}
+							<Loader2 class="h-4 w-4 animate-spin" />
+							Versturen...
+						{:else}
+							<Camera class="h-4 w-4" />
+							Indienen
+						{/if}
+					</Button>
+				</div>
+				{#if !photoPreview}
+					<p class="mt-2 text-center text-xs text-muted-foreground">
+						Voeg eerst een foto toe om in te dienen.
+					</p>
+				{/if}
+			</div>
+		</form>
+	</Sheet.Content>
+</Sheet.Root>
