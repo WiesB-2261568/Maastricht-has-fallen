@@ -4,16 +4,7 @@
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Separator } from '$lib/components/ui/separator/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
-	import {
-		ShieldCheck,
-		LogOut,
-		LayoutDashboard,
-		ArrowLeft,
-		ClipboardList,
-		Menu,
-		X,
-		Inbox
-	} from '@lucide/svelte';
+	import { ShieldCheck, LogOut, ArrowLeft, ClipboardList, Menu, X, Inbox } from '@lucide/svelte';
 	import { page } from '$app/state';
 
 	type PageData = {
@@ -25,7 +16,6 @@
 	let mobileMenuOpen = $state(false);
 
 	const navItems = [
-		{ href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
 		{ href: '/admin/opdrachten', label: 'Opdrachten', icon: ClipboardList, exact: false },
 		{ href: '/admin/inzendingen', label: 'Inzendingen', icon: Inbox, exact: false }
 	];

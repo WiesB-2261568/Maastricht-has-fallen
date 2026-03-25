@@ -43,12 +43,6 @@
 			>
 				Features
 			</a>
-			<a
-				href="#leaderboard"
-				class="text-sm text-muted-foreground transition-colors hover:text-foreground"
-			>
-				Leaderboard
-			</a>
 		</div>
 
 		<div class="flex items-center gap-3">
