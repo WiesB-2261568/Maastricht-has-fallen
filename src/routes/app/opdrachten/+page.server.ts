@@ -21,16 +21,24 @@ export const load: PageServerLoad = async ({ parent }) => {
     ? await db.select().from(inzending).where(eq(inzending.teamId, team.id))
     : [];
 
-  // Calculate team total points from approved submissions
+  // Calculate team total points from approved submissions (Fixed for MySQL)
   let teamPoints = 0;
   if (team) {
-    const result = await db.execute(sql`
-      SELECT COALESCE(SUM(o.points), 0)::int AS total_points
-      FROM inzending i
-      JOIN opdracht o ON o.id = i.opdracht_id
-      WHERE i.team_id = ${team.id} AND i.status = 'approved'
-    `);
-    teamPoints = (result as unknown as { total_points: number }[])[0]?.total_points ?? 0;
+    const [result] = await db
+      .select({
+        total_points: sql<number>`COALESCE(SUM(${opdracht.points}), 0)`
+      })
+      .from(inzending)
+      .innerJoin(opdracht, eq(opdracht.id, inzending.opdrachtId))
+      .where(
+        and(
+          eq(inzending.teamId, team.id),
+          eq(inzending.status, 'approved')
+        )
+      );
+
+    // Converteer naar Number om problemen met MySQL BigInts te voorkomen
+    teamPoints = Number(result?.total_points || 0);
   }
 
   return { opdrachten, submissions, teamPoints };

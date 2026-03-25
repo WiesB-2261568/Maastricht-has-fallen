@@ -31,10 +31,15 @@ export const actions: Actions = {
       attempts++;
     }
 
-    const [newTeam] = await db
+    const result = await db
       .insert(team)
-      .values({ name, code, createdBy: locals.user!.id })
-      .returning();
+      .values({ name, code, createdBy: locals.user!.id });
+
+    const insertId = result[0].insertId;
+    const [newTeam] = await db
+      .select()
+      .from(team)
+      .where(eq(team.id, insertId));
 
     await db.insert(teamMember).values({
       teamId: newTeam.id,

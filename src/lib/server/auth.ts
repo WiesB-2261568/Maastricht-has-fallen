@@ -9,7 +9,7 @@ import { APIError } from 'better-auth/api';
 export const auth = betterAuth({
   baseURL: env.ORIGIN,
   secret: env.BETTER_AUTH_SECRET,
-  database: drizzleAdapter(db, { provider: 'pg' }),
+  database: drizzleAdapter(db, { provider: 'mysql' }),
   socialProviders: {
     google: {
       clientId: env.GOOGLE_CLIENT_ID as string,

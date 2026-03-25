@@ -1,29 +1,29 @@
-import { pgTable, serial, integer, text, timestamp, boolean, doublePrecision } from 'drizzle-orm/pg-core';
+import { mysqlTable, serial, int, text, timestamp, boolean, double, varchar, bigint } from 'drizzle-orm/mysql-core';
 import { relations } from 'drizzle-orm';
 import { user } from './auth.schema';
 
-export const task = pgTable('task', {
+export const task = mysqlTable('task', {
   id: serial('id').primaryKey(),
   title: text('title').notNull(),
-  priority: integer('priority').notNull().default(1)
+  priority: int('priority').notNull().default(1)
 });
 
-export const team = pgTable('team', {
+export const team = mysqlTable('team', {
   id: serial('id').primaryKey(),
   name: text('name').notNull(),
-  code: text('code').notNull().unique(),
+  code: varchar('code', { length: 255 }).notNull().unique(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-  createdBy: text('created_by')
+  createdBy: varchar('created_by', { length: 255 })
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' })
 });
 
-export const teamMember = pgTable('team_member', {
+export const teamMember = mysqlTable('team_member', {
   id: serial('id').primaryKey(),
-  teamId: integer('team_id')
+  teamId: bigint('team_id', { mode: 'number', unsigned: true })
     .notNull()
     .references(() => team.id, { onDelete: 'cascade' }),
-  userId: text('user_id')
+  userId: varchar('user_id', { length: 255 })
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
   role: text('role', { enum: ['leader', 'member'] }).notNull().default('member'),
@@ -49,15 +49,15 @@ export const teamMemberRelations = relations(teamMember, ({ one }) => ({
   })
 }));
 
-export const opdracht = pgTable('opdracht', {
+export const opdracht = mysqlTable('opdracht', {
   id: serial('id').primaryKey(),
   title: text('title').notNull(),
   description: text('description').notNull(),
-  points: integer('points').notNull().default(10),
-  zone: integer('zone').notNull(), // 1-4
+  points: int('points').notNull().default(10),
+  zone: int('zone').notNull(), // 1-4
   active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-  createdBy: text('created_by')
+  createdBy: varchar('created_by', { length: 255 })
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' })
 });
@@ -70,20 +70,20 @@ export const opdrachtRelations = relations(opdracht, ({ one, many }) => ({
   inzendingen: many(inzending)
 }));
 
-export const inzending = pgTable('inzending', {
+export const inzending = mysqlTable('inzending', {
   id: serial('id').primaryKey(),
-  opdrachtId: integer('opdracht_id')
+  opdrachtId: bigint('opdracht_id', { mode: 'number', unsigned: true })
     .notNull()
     .references(() => opdracht.id, { onDelete: 'cascade' }),
-  teamId: integer('team_id')
+  teamId: bigint('team_id', { mode: 'number', unsigned: true })
     .notNull()
     .references(() => team.id, { onDelete: 'cascade' }),
-  submittedBy: text('submitted_by')
+  submittedBy: varchar('submitted_by', { length: 255 }) // Aangepast
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
   photoPath: text('photo_path').notNull(),
-  latitude: doublePrecision('latitude'),
-  longitude: doublePrecision('longitude'),
+  latitude: double('latitude'),
+  longitude: double('longitude'),
   note: text('note'),
   status: text('status', { enum: ['pending', 'approved', 'rejected'] })
     .notNull()
@@ -106,4 +106,4 @@ export const inzendingRelations = relations(inzending, ({ one }) => ({
   })
 }));
 
-export * from './auth.schema';
+export * from './auth.schema'

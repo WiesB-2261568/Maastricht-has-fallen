@@ -34,7 +34,6 @@
 		"clsx": "^2.1.1",
 		"drizzle-kit": "^0.31.8",
 		"drizzle-orm": "^0.45.1",
-		"postgres": "^3.4.8",
 		"prettier": "^3.8.1",
 		"prettier-plugin-svelte": "^3.4.1",
 		"prettier-plugin-tailwindcss": "^0.7.2",
@@ -48,6 +47,7 @@
 		"vite": "^7.3.1"
 	},
 	"dependencies": {
-		"file-type": "^21.3.4"
+		"file-type": "^21.3.4",
+		"mysql2": "^3.20.0"
 	}
 }
