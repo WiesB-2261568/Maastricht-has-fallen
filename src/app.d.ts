@@ -1,3 +1,5 @@
+/// <reference types="@cloudflare/workers-types" />
+
 import type { User, Session } from 'better-auth/minimal';
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
@@ -9,10 +11,15 @@ declare global {
 			session?: Session;
 		}
 
+		interface Platform {
+			env: {
+				UPLOADS_BUCKET: R2Bucket;
+			};
+		}
+
 		// interface Error {}
 		// interface PageData {}
 		// interface PageState {}
-		// interface Platform {}
 	}
 }
 

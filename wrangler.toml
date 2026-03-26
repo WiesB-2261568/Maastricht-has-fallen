@@ -1,0 +1,13 @@
+name = "maastricht-has-fallen"
+pages_build_output_dir = ".svelte-kit/cloudflare"
+compatibility_date = "2025-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ORIGIN = "https://maastricht.scoutinglommel.be"
+RESTRICT_EMAIL_DOMAIN = "false"
+ADMIN_EMAILS = "wies.brone@scoutinglommel.be"
+
+[[r2_buckets]]
+binding = "UPLOADS_BUCKET"
+bucket_name = "maastricht-uploads"

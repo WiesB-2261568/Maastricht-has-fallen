@@ -1,7 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { RequestHandler } from './$types';
+import { getUpload } from '$lib/server/storage';
 
 const MIME_MAP: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -12,7 +11,7 @@ const MIME_MAP: Record<string, string> = {
   heif: 'image/heif'
 };
 
-export const GET: RequestHandler = async ({ params, locals }) => {
+export const GET: RequestHandler = async ({ params, locals, platform }) => {
   if (!locals.user) {
     error(401, 'Niet ingelogd');
   }
@@ -36,20 +35,18 @@ export const GET: RequestHandler = async ({ params, locals }) => {
     error(400, 'Bestandstype niet toegestaan');
   }
 
-  const filePath = join(process.cwd(), 'uploads', filename);
+  const file = await getUpload(platform, filename);
 
-  try {
-    const data = await readFile(filePath);
-
-    return new Response(data, {
-      headers: {
-        'Content-Type': contentType,
-        'Cache-Control': 'private, max-age=3600',
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Disposition': 'inline'
-      }
-    });
-  } catch {
+  if (!file) {
     error(404, 'Bestand niet gevonden');
   }
+
+  return new Response(file.body, {
+    headers: {
+      'Content-Type': contentType,
+      'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': 'inline'
+    }
+  });
 };

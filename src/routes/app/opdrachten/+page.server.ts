@@ -1,12 +1,10 @@
 import { fail } from '@sveltejs/kit';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { existsSync } from 'node:fs';
 import { fileTypeFromBuffer } from 'file-type';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '$lib/server/db';
 import { inzending, opdracht, teamMember } from '$lib/server/db/schema';
+import { putUpload } from '$lib/server/storage';
 
 export const load: PageServerLoad = async ({ parent }) => {
   const { team } = await parent();
@@ -45,7 +43,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 };
 
 export const actions: Actions = {
-  submit: async ({ locals, request }) => {
+  submit: async ({ locals, request, platform }) => {
     if (!locals.user) return fail(401, { error: 'Niet ingelogd.' });
 
     const membership = await db.query.teamMember.findFirst({
@@ -77,9 +75,9 @@ export const actions: Actions = {
       return fail(400, { opdrachtId, error: 'De foto mag maximaal 10 MB zijn.' });
     }
 
-    // Read the buffer once and inspect the actual magic bytes — not the client-supplied MIME type
-    const buffer = Buffer.from(await photo.arrayBuffer());
-    const detected = await fileTypeFromBuffer(buffer);
+    // Read bytes once and inspect the actual magic bytes — not the client-supplied MIME type
+    const bytes = new Uint8Array(await photo.arrayBuffer());
+    const detected = await fileTypeFromBuffer(bytes);
 
     const allowedMimes: Record<string, string> = {
       'image/jpeg': 'jpg',
@@ -109,11 +107,8 @@ export const actions: Actions = {
       return fail(400, { opdrachtId, error: 'Jullie team heeft deze opdracht al ingediend.' });
     }
 
-    // Save photo to private uploads/ directory (outside static/)
     const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${safeExt}`;
-    const uploadsDir = join(process.cwd(), 'uploads');
-    await mkdir(uploadsDir, { recursive: true });
-    await writeFile(join(uploadsDir, filename), buffer);
+    await putUpload(platform, filename, bytes, detected.mime);
 
     const lat = parseFloat(latStr);
     const lng = parseFloat(lngStr);

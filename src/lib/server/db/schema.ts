@@ -3,13 +3,13 @@ import { relations } from 'drizzle-orm';
 import { user } from './auth.schema';
 
 export const task = mysqlTable('task', {
-  id: serial('id').primaryKey(),
+  id: int('id').autoincrement().primaryKey(),
   title: text('title').notNull(),
   priority: int('priority').notNull().default(1)
 });
 
 export const team = mysqlTable('team', {
-  id: serial('id').primaryKey(),
+  id: bigint('id', { mode: 'number', unsigned: true }).autoincrement().primaryKey(),
   name: text('name').notNull(),
   code: varchar('code', { length: 255 }).notNull().unique(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -19,7 +19,7 @@ export const team = mysqlTable('team', {
 });
 
 export const teamMember = mysqlTable('team_member', {
-  id: serial('id').primaryKey(),
+  id: int('id').autoincrement().primaryKey(),
   teamId: bigint('team_id', { mode: 'number', unsigned: true })
     .notNull()
     .references(() => team.id, { onDelete: 'cascade' }),
@@ -50,7 +50,7 @@ export const teamMemberRelations = relations(teamMember, ({ one }) => ({
 }));
 
 export const opdracht = mysqlTable('opdracht', {
-  id: serial('id').primaryKey(),
+  id: bigint('id', { mode: 'number', unsigned: true }).autoincrement().primaryKey(),
   title: text('title').notNull(),
   description: text('description').notNull(),
   points: int('points').notNull().default(10),
@@ -71,7 +71,7 @@ export const opdrachtRelations = relations(opdracht, ({ one, many }) => ({
 }));
 
 export const inzending = mysqlTable('inzending', {
-  id: serial('id').primaryKey(),
+  id: int('id').autoincrement().primaryKey(),
   opdrachtId: bigint('opdracht_id', { mode: 'number', unsigned: true })
     .notNull()
     .references(() => opdracht.id, { onDelete: 'cascade' }),

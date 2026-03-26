@@ -11,5 +11,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     event.locals.session = session.session;
   }
 
-  return resolve(event);
+  const response = await resolve(event);
+  response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  return response;
 };
