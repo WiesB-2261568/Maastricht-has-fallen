@@ -48,7 +48,7 @@
 	let toggleForms = $state<Record<number, HTMLFormElement>>({});
 
 	const groupedZones = $derived(
-		[1, 2, 3, 4]
+		[0, 1, 2, 3, 4, 5, 6]
 			.map((z) => ({
 				zone: z,
 				items: data.opdrachten.filter((o) => o.zone === z)
@@ -115,7 +115,9 @@
 						<div class="mb-4 flex items-center gap-3">
 							<div class="flex items-center gap-2">
 								<MapPin class="h-4 w-4 text-muted-foreground" />
-								<h2 class="text-base font-semibold text-foreground md:text-lg">Zone {zone}</h2>
+								<h2 class="text-base font-semibold text-foreground md:text-lg">
+									{zone == 0 ? 'Alle zones' : `Zone ${zone}`}
+								</h2>
 							</div>
 							<Badge variant="secondary">
 								{items.length}
@@ -205,7 +207,7 @@
 					creating = false;
 					if (result.type === 'redirect') {
 						sheetOpen = false;
-						selectedZone = 1;
+						selectedZone = 0;
 					}
 					await update();
 				};
@@ -276,7 +278,7 @@
 					<Label>Zone</Label>
 					<input type="hidden" name="zone" value={selectedZone} />
 					<div class="grid grid-cols-4 gap-2">
-						{#each [1, 2, 3, 4] as z (z)}
+						{#each [0, 1, 2, 3, 4, 5, 6] as z (z)}
 							<button
 								type="button"
 								onclick={() => (selectedZone = z)}
@@ -285,7 +287,7 @@
 									? 'border-primary bg-primary text-primary-foreground'
 									: 'border-border bg-background text-foreground hover:bg-accent hover:text-accent-foreground'}"
 							>
-								Zone {z}
+								{z == 0 ? 'Alle zones' : `Zone ${z}`}
 							</button>
 						{/each}
 					</div>

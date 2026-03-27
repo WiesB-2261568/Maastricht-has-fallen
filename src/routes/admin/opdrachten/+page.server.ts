@@ -44,7 +44,7 @@ export const actions: Actions = {
 		}
 
 		const zone = parseInt(zoneRaw, 10);
-		if (isNaN(zone) || zone < 1 || zone > 4) {
+		if (isNaN(zone) || zone < 0 || zone > 6) {
 			errors.zone = 'Zone moet tussen 1 en 4 zijn';
 		}
 

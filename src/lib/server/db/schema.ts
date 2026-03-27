@@ -54,7 +54,7 @@ export const opdracht = pgTable('opdracht', {
   title: text('title').notNull(),
   description: text('description').notNull(),
   points: integer('points').notNull().default(10),
-  zone: integer('zone').notNull(), // 1-4
+  zone: integer('zone').notNull(), // 0-6
   active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   createdBy: text('created_by')

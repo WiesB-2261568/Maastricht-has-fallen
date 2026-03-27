@@ -60,7 +60,7 @@
 	let submitError = $state<string | null>(null);
 
 	const groupedZones = $derived(
-		[1, 2, 3, 4]
+		[0, 1, 2, 3, 4, 5, 6]
 			.map((z) => ({
 				zone: z,
 				items: data.opdrachten.filter((o) => o.zone === z)
@@ -182,7 +182,9 @@
 						<div class="mb-4 flex items-center gap-3">
 							<div class="flex items-center gap-2">
 								<MapPin class="h-4 w-4 text-muted-foreground" />
-								<h2 class="text-base font-semibold text-foreground md:text-lg">Zone {zone}</h2>
+								<h2 class="text-base font-semibold text-foreground md:text-lg">
+									{zone == 0 ? 'Alle zones' : `Zone ${zone}`}
+								</h2>
 							</div>
 							<Badge variant="secondary">
 								{items.length}
