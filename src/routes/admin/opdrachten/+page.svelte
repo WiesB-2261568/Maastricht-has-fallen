@@ -8,9 +8,16 @@
 	import { Label } from '$lib/components/ui/label/index.js';
 	import { Textarea } from '$lib/components/ui/textarea/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
-	import { Separator } from '$lib/components/ui/separator/index.js';
 	import { Switch } from '$lib/components/ui/switch/index.js';
-	import { Plus, Trash2, ClipboardList, MapPin, Loader2, AlertCircle } from '@lucide/svelte';
+	import {
+		Plus,
+		Trash2,
+		ClipboardList,
+		MapPin,
+		Loader2,
+		AlertCircle,
+		Pencil
+	} from '@lucide/svelte'; // Pencil toegevoegd
 
 	type Opdracht = {
 		id: number;
@@ -41,9 +48,10 @@
 	} = $props();
 
 	let sheetOpen = $state(false);
-	let creating = $state(false);
+	let saving = $state(false);
 	let deleting = $state(false);
-	let selectedZone = $state(1);
+	let selectedZone = $state(0);
+	let editingOpdracht = $state<Opdracht | null>(null); // State voor het bewerken
 	let deleteTarget = $state<{ id: number; title: string } | null>(null);
 	let toggleForms = $state<Record<number, HTMLFormElement>>({});
 
@@ -61,6 +69,18 @@
 			sheetOpen = true;
 		}
 	});
+
+	function openCreate() {
+		editingOpdracht = null;
+		selectedZone = 0;
+		sheetOpen = true;
+	}
+
+	function openEdit(item: Opdracht) {
+		editingOpdracht = item;
+		selectedZone = item.zone;
+		sheetOpen = true;
+	}
 </script>
 
 <svelte:head>
@@ -69,7 +89,6 @@
 
 <div class="min-h-screen px-4 py-8 md:px-6 md:py-12">
 	<div class="mx-auto max-w-6xl">
-		<!-- Header -->
 		<div class="mb-8 flex items-center justify-between gap-3">
 			<div class="min-w-0">
 				<div class="mb-1 flex items-center gap-2">
@@ -83,14 +102,12 @@
 					Beheer de opdrachten die teams kunnen uitvoeren.
 				</p>
 			</div>
-			<!-- Icon-only on xs, full label from sm -->
-			<Button onclick={() => (sheetOpen = true)} class="shrink-0 gap-2">
+			<Button onclick={openCreate} class="shrink-0 gap-2">
 				<Plus class="h-4 w-4" />
 				<span class="hidden sm:inline">Nieuwe opdracht</span>
 			</Button>
 		</div>
 
-		<!-- Empty state -->
 		{#if data.opdrachten.length === 0}
 			<Card.Root class="border-dashed border-border/50">
 				<Card.Content class="flex flex-col items-center justify-center py-12 text-center md:py-16">
@@ -101,14 +118,13 @@
 					<p class="mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">
 						Voeg je eerste opdracht toe via de knop rechtsboven.
 					</p>
-					<Button onclick={() => (sheetOpen = true)} class="mt-6 gap-2" variant="outline">
+					<Button onclick={openCreate} class="mt-6 gap-2" variant="outline">
 						<Plus class="h-4 w-4" />
 						Nieuwe opdracht
 					</Button>
 				</Card.Content>
 			</Card.Root>
 		{:else}
-			<!-- Grouped by zone -->
 			<div class="space-y-8 md:space-y-10">
 				{#each groupedZones as { zone, items } (zone)}
 					<section>
@@ -137,13 +153,22 @@
 											<Card.Title class="line-clamp-2 text-base leading-snug">
 												{item.title}
 											</Card.Title>
-											<button
-												onclick={() => (deleteTarget = { id: item.id, title: item.title })}
-												aria-label="Verwijder opdracht"
-												class="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-											>
-												<Trash2 class="h-4 w-4" />
-											</button>
+											<div class="flex shrink-0 items-center gap-1">
+												<button
+													onclick={() => openEdit(item)}
+													aria-label="Bewerk opdracht"
+													class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+												>
+													<Pencil class="h-4 w-4" />
+												</button>
+												<button
+													onclick={() => (deleteTarget = { id: item.id, title: item.title })}
+													aria-label="Verwijder opdracht"
+													class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+												>
+													<Trash2 class="h-4 w-4" />
+												</button>
+											</div>
 										</div>
 									</Card.Header>
 									<Card.Content class="flex flex-1 flex-col gap-3 pt-0">
@@ -187,26 +212,28 @@
 	</div>
 </div>
 
-<!-- Create Sheet -->
 <Sheet.Root open={sheetOpen} onOpenChange={(v: boolean) => (sheetOpen = v)}>
 	<Sheet.Content side="right" class="flex w-full flex-col p-0 sm:max-w-md">
-		<!-- Fixed header -->
 		<Sheet.Header class="shrink-0 border-b border-border/40 px-6 py-4">
-			<Sheet.Title>Nieuwe opdracht</Sheet.Title>
-			<Sheet.Description>Voeg een nieuwe opdracht toe aan het spel.</Sheet.Description>
+			<Sheet.Title>{editingOpdracht ? 'Opdracht bewerken' : 'Nieuwe opdracht'}</Sheet.Title>
+			<Sheet.Description>
+				{editingOpdracht
+					? 'Pas de details van de opdracht aan.'
+					: 'Voeg een nieuwe opdracht toe aan het spel.'}
+			</Sheet.Description>
 		</Sheet.Header>
 
-		<!-- Scrollable form body -->
 		<form
 			method="POST"
-			action="?/create"
+			action={editingOpdracht ? '?/update' : '?/create'}
 			class="flex flex-1 flex-col overflow-y-auto"
 			use:enhance={() => {
-				creating = true;
+				saving = true;
 				return async ({ result, update }) => {
-					creating = false;
+					saving = false;
 					if (result.type === 'redirect') {
 						sheetOpen = false;
+						editingOpdracht = null;
 						selectedZone = 0;
 					}
 					await update();
@@ -214,7 +241,6 @@
 			}}
 		>
 			<div class="flex flex-col gap-5 px-6 py-5">
-				<!-- Global error -->
 				{#if form?.error}
 					<div
 						class="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
@@ -224,14 +250,17 @@
 					</div>
 				{/if}
 
-				<!-- Title -->
+				{#if editingOpdracht}
+					<input type="hidden" name="id" value={editingOpdracht.id} />
+				{/if}
+
 				<div class="flex flex-col gap-1.5">
 					<Label for="create-title">Titel</Label>
 					<Input
 						id="create-title"
 						name="title"
 						placeholder="Bijv. Foto bij de Vrijthof"
-						value={form?.values?.title ?? ''}
+						value={form?.values?.title ?? editingOpdracht?.title ?? ''}
 						class={form?.errors?.title ? 'border-destructive' : ''}
 					/>
 					{#if form?.errors?.title}
@@ -239,7 +268,6 @@
 					{/if}
 				</div>
 
-				<!-- Description -->
 				<div class="flex flex-col gap-1.5">
 					<Label for="create-description">Beschrijving</Label>
 					<Textarea
@@ -247,7 +275,7 @@
 						name="description"
 						placeholder="Beschrijf de opdracht gedetailleerd..."
 						rows={4}
-						value={form?.values?.description ?? ''}
+						value={form?.values?.description ?? editingOpdracht?.description ?? ''}
 						class={form?.errors?.description ? 'border-destructive' : ''}
 					/>
 					{#if form?.errors?.description}
@@ -255,7 +283,6 @@
 					{/if}
 				</div>
 
-				<!-- Points -->
 				<div class="flex flex-col gap-1.5">
 					<Label for="create-points">Punten</Label>
 					<Input
@@ -265,7 +292,7 @@
 						min={1}
 						max={1000}
 						placeholder="10"
-						value={form?.values?.points ?? '10'}
+						value={form?.values?.points ?? editingOpdracht?.points ?? '10'}
 						class={form?.errors?.points ? 'border-destructive' : ''}
 					/>
 					{#if form?.errors?.points}
@@ -273,7 +300,6 @@
 					{/if}
 				</div>
 
-				<!-- Zone selector -->
 				<div class="flex flex-col gap-1.5">
 					<Label>Zone</Label>
 					<input type="hidden" name="zone" value={selectedZone} />
@@ -297,21 +323,26 @@
 				</div>
 			</div>
 
-			<!-- Fixed footer with actions -->
 			<div class="mt-auto shrink-0 border-t border-border/40 px-6 py-4">
 				<div class="flex gap-2">
 					<Button
 						type="button"
 						variant="outline"
 						class="flex-1"
-						onclick={() => (sheetOpen = false)}
+						onclick={() => {
+							sheetOpen = false;
+							editingOpdracht = null;
+						}}
 					>
 						Annuleren
 					</Button>
-					<Button type="submit" class="flex-1 gap-2" disabled={creating}>
-						{#if creating}
+					<Button type="submit" class="flex-1 gap-2" disabled={saving}>
+						{#if saving}
 							<Loader2 class="h-4 w-4 animate-spin" />
 							Opslaan...
+						{:else if editingOpdracht}
+							<Pencil class="h-4 w-4" />
+							Bewerken
 						{:else}
 							<Plus class="h-4 w-4" />
 							Toevoegen
@@ -323,7 +354,6 @@
 	</Sheet.Content>
 </Sheet.Root>
 
-<!-- Delete AlertDialog -->
 <AlertDialog.Root
 	open={deleteTarget !== null}
 	onOpenChange={(v: boolean) => {
