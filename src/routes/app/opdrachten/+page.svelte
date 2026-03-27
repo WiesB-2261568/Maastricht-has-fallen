@@ -74,8 +74,11 @@
 			.filter((g) => g.items.length > 0)
 	);
 
+	// FIX: Pak altijd de nieuwste inzending voor deze opdracht
 	function getSubmission(opdrachtId: number): Inzending | undefined {
-		return data.submissions.find((s) => s.opdrachtId === opdrachtId);
+		return data.submissions
+			.filter((s) => s.opdrachtId === opdrachtId)
+			.sort((a, b) => b.id - a.id)[0];
 	}
 
 	function openSheet(item: Opdracht) {

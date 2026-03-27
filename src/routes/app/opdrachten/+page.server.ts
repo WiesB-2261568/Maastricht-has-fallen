@@ -15,7 +15,7 @@ function compressVideo(inputPath: string, outputPath: string): Promise<void> {
     ffmpeg(inputPath)
       .size('1080x?') // Resize naar 720p breedte, behoud aspect ratio
       .videoCodec('libx264')
-      .addOptions(['-crf 28', '-preset faster']) // Goede balans tussen kwaliteit en bestandsgrootte
+      .addOptions(['-crf 23', '-preset faster']) // Goede balans tussen kwaliteit en bestandsgrootte
       .on('end', () => resolve())
       .on('error', (err) => reject(err))
       .save(outputPath);
