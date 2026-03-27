@@ -228,7 +228,10 @@
 										</Button>
 									</Card.Header>
 									<Card.Content class="flex flex-1 flex-col gap-3 pt-0">
-										<p class="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
+										<p
+											class="line-clamp-3 text-sm leading-relaxed text-muted-foreground"
+											style="-webkit-mask-image: linear-gradient(to bottom, black 60%, transparent 100%); mask-image: linear-gradient(to bottom, black 60%, transparent 100%);"
+										>
 											{item.description}
 										</p>
 
