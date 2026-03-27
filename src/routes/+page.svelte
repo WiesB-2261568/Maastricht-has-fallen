@@ -95,8 +95,8 @@
 	</p>
 
 	<!-- Stats -->
-	<div class="mt-20 grid grid-cols-3 gap-8 md:gap-20">
-		{#each [{ value: 'Zones', label: 'Verspreid over de stad' }, { value: 'Opdrachten', label: 'In elke zone' }, { value: 'Leaderboard', label: 'Op basis van goedkeuringen' }] as stat}
+	<div class="mt-20 grid grid-cols-2 gap-8 md:gap-20">
+		{#each [{ value: 'Verken', label: 'Verken de zones in maastricht' }, { value: 'Leaderboard', label: 'Stijg met je team in de ranking' }] as stat}
 			<div class="text-center">
 				<p class="text-xl font-bold text-foreground">{stat.value}</p>
 				<p class="mt-1 text-sm text-muted-foreground">{stat.label}</p>
