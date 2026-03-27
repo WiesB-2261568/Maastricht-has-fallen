@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { fileTypeFromBuffer } from 'file-type';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '$lib/server/db';
-import { inzending, opdracht, teamMember } from '$lib/server/db/schema';
+import { inzending, inzendingPhoto, opdracht, teamMember } from '$lib/server/db/schema';
 
 export const load: PageServerLoad = async ({ parent }) => {
   const { team } = await parent();
@@ -50,7 +50,7 @@ export const actions: Actions = {
 
     const formData = await request.formData();
     const opdrachtIdRaw = formData.get('opdrachtId') as string;
-    const photo = formData.get('photo') as File | null;
+    const photos = formData.getAll('photo') as File[];
     const latStr = (formData.get('latitude') as string) ?? '';
     const lngStr = (formData.get('longitude') as string) ?? '';
     const note = ((formData.get('note') as string) ?? '').trim();
@@ -60,19 +60,15 @@ export const actions: Actions = {
       return fail(400, { opdrachtId: null, error: 'Ongeldige opdracht.' });
     }
 
-    if (!photo || photo.size === 0) {
-      return fail(400, { opdrachtId, error: 'Een foto is verplicht.' });
+    if (!photos || photos.length === 0 || photos[0].size === 0) {
+      return fail(400, { opdrachtId, error: 'Minimaal één foto is verplicht.' });
     }
 
-    const maxSize = 10 * 1024 * 1024; // 10 MB
-    if (photo.size > maxSize) {
-      return fail(400, { opdrachtId, error: 'De foto mag maximaal 10 MB zijn.' });
+    if (photos.length > 10) {
+      return fail(400, { opdrachtId, error: 'Je kunt maximaal 10 foto\'s uploaden.' });
     }
 
-    // Read the buffer once and inspect the actual magic bytes — not the client-supplied MIME type
-    const buffer = Buffer.from(await photo.arrayBuffer());
-    const detected = await fileTypeFromBuffer(buffer);
-
+    const maxSize = 10 * 1024 * 1024; // 10 MB per photo
     const allowedMimes: Record<string, string> = {
       'image/jpeg': 'jpg',
       'image/png': 'png',
@@ -81,12 +77,22 @@ export const actions: Actions = {
       'image/heif': 'heif',
     };
 
-    if (!detected || !(detected.mime in allowedMimes)) {
-      return fail(400, { opdrachtId, error: 'Alleen echte afbeeldingen zijn toegestaan (JPG, PNG, WEBP, HEIC).' });
-    }
+    // Validate and process all photos
+    const processedPhotos: { buffer: Buffer; ext: string }[] = [];
+    for (const photo of photos) {
+      if (photo.size > maxSize) {
+        return fail(400, { opdrachtId, error: 'Elke foto mag maximaal 10 MB zijn.' });
+      }
 
-    // Use the extension derived from the detected type — never trust the filename
-    const safeExt = allowedMimes[detected.mime];
+      const buffer = Buffer.from(await photo.arrayBuffer());
+      const detected = await fileTypeFromBuffer(buffer);
+
+      if (!detected || !(detected.mime in allowedMimes)) {
+        return fail(400, { opdrachtId, error: 'Alleen echte afbeeldingen zijn toegestaan (JPG, PNG, WEBP, HEIC).' });
+      }
+
+      processedPhotos.push({ buffer, ext: allowedMimes[detected.mime] });
+    }
 
     // Check for existing non-rejected submission
     const existing = await db.query.inzending.findFirst({
@@ -101,24 +107,39 @@ export const actions: Actions = {
       return fail(400, { opdrachtId, error: 'Jullie team heeft deze opdracht al ingediend.' });
     }
 
-    // Save photo to private uploads/ directory (outside static/)
-    const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${safeExt}`;
+    // Save photos to private uploads/ directory (outside static/)
     const uploadsDir = join(process.cwd(), 'uploads');
     await mkdir(uploadsDir, { recursive: true });
-    await writeFile(join(uploadsDir, filename), buffer);
+
+    const photoFilenames: string[] = [];
+    for (const { buffer, ext } of processedPhotos) {
+      const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      await writeFile(join(uploadsDir, filename), buffer);
+      photoFilenames.push(filename);
+    }
 
     const lat = parseFloat(latStr);
     const lng = parseFloat(lngStr);
 
-    await db.insert(inzending).values({
+    // Insert submission with first photo as primary (for backward compatibility)
+    const [newInzending] = await db.insert(inzending).values({
       opdrachtId,
       teamId: membership.teamId,
       submittedBy: locals.user.id,
-      photoPath: filename,
+      photoPath: photoFilenames[0], // First photo as primary
       latitude: isNaN(lat) ? null : lat,
       longitude: isNaN(lng) ? null : lng,
       note: note || null
-    });
+    }).returning();
+
+    // Insert all photos into inzending_photo table
+    await db.insert(inzendingPhoto).values(
+      photoFilenames.map((filename, index) => ({
+        inzendingId: newInzending.id,
+        photoPath: filename,
+        order: index
+      }))
+    );
 
     return { success: true, opdrachtId };
   }

@@ -20,7 +20,9 @@
 		ImageOff,
 		Info,
 		X,
-		ZoomIn
+		ZoomIn,
+		ChevronLeft,
+		ChevronRight
 	} from '@lucide/svelte';
 
 	type OpdrachtFull = {
@@ -50,6 +52,11 @@
 			email: string;
 			image?: string | null;
 		};
+		photos?: Array<{
+			id: number;
+			photoPath: string;
+			order: number;
+		}>;
 	};
 
 	let { data }: { data: { inzendingen: Inzending[] } } = $props();
@@ -58,10 +65,31 @@
 	let filter = $state<Filter>('pending');
 	let processing = $state<number | null>(null);
 	let imageErrors = $state<Set<number>>(new Set());
-	let lightbox = $state<string | null>(null);
+	let lightbox = $state<{ photos: string[]; currentIndex: number } | null>(null);
+	let currentPhotoIndex = $state<Record<number, number>>({});
 
-	function openLightbox(photoPath: string) {
-		lightbox = photoPath;
+	function openLightbox(photos: string[], index: number) {
+		lightbox = { photos, currentIndex: index };
+	}
+
+	function nextPhoto(inzendingId: number, maxIndex: number) {
+		const current = currentPhotoIndex[inzendingId] ?? 0;
+		currentPhotoIndex = { ...currentPhotoIndex, [inzendingId]: (current + 1) % (maxIndex + 1) };
+	}
+
+	function prevPhoto(inzendingId: number, maxIndex: number) {
+		const current = currentPhotoIndex[inzendingId] ?? 0;
+		currentPhotoIndex = {
+			...currentPhotoIndex,
+			[inzendingId]: current === 0 ? maxIndex : current - 1
+		};
+	}
+
+	function getPhotos(item: Inzending): string[] {
+		if (item.photos && item.photos.length > 0) {
+			return item.photos.sort((a, b) => a.order - b.order).map((p) => p.photoPath);
+		}
+		return [item.photoPath];
 	}
 
 	function closeLightbox() {
@@ -224,26 +252,49 @@
 										</div>
 									</div>
 								{:else}
-									<button
-										onclick={() => openLightbox(item.photoPath)}
-										class="group relative block h-full w-full overflow-hidden rounded-lg focus:outline-none"
-										aria-label="Vergroot foto"
-									>
-										<img
-											src="/api/uploads/{item.photoPath}"
-											alt="Bewijs foto"
-											class="h-full w-full object-cover sm:min-h-36"
-											style="max-height: 220px;"
-											onerror={() => handleImageError(item.id)}
-										/>
-										<div
-											class="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/30"
+									<div class="relative">
+										<button
+											type="button"
+											onclick={() => openLightbox(getPhotos(item), currentPhotoIndex[item.id] ?? 0)}
+											class="group relative block overflow-hidden rounded-lg transition-transform hover:scale-[1.02] active:scale-[0.98]"
 										>
-											<ZoomIn
-												class="h-7 w-7 scale-75 text-white opacity-0 drop-shadow transition-all group-hover:scale-100 group-hover:opacity-100"
+											<img
+												src="/api/uploads/{getPhotos(item)[currentPhotoIndex[item.id] ?? 0]}"
+												alt="Bewijs foto {(currentPhotoIndex[item.id] ?? 0) + 1}"
+												class="h-full w-full object-cover sm:min-h-36"
+												style="max-height: 220px;"
+												onerror={() => handleImageError(item.id)}
 											/>
-										</div>
-									</button>
+											<div
+												class="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100"
+											>
+												<ZoomIn class="h-6 w-6 text-white" />
+											</div>
+										</button>
+										{#if getPhotos(item).length > 1}
+											<div
+												class="absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/60 px-2 py-1 backdrop-blur-sm"
+											>
+												<button
+													type="button"
+													onclick={() => prevPhoto(item.id, getPhotos(item).length - 1)}
+													class="text-white hover:text-white/80"
+												>
+													<ChevronLeft class="h-4 w-4" />
+												</button>
+												<span class="text-xs text-white">
+													{(currentPhotoIndex[item.id] ?? 0) + 1}/{getPhotos(item).length}
+												</span>
+												<button
+													type="button"
+													onclick={() => nextPhoto(item.id, getPhotos(item).length - 1)}
+													class="text-white hover:text-white/80"
+												>
+													<ChevronRight class="h-4 w-4" />
+												</button>
+											</div>
+										{/if}
+									</div>
 								{/if}
 							</div>
 
@@ -383,7 +434,6 @@
 		{/if}
 	</div>
 </div>
-
 <!-- Lightbox — single instance outside the loop -->
 {#if lightbox}
 	<div
@@ -408,10 +458,51 @@
 			<X class="h-5 w-5" />
 		</button>
 
+		<!-- Navigation buttons for multiple photos -->
+		{#if lightbox.photos.length > 1}
+			<button
+				onclick={() => {
+					if (lightbox) {
+						lightbox = {
+							photos: lightbox.photos,
+							currentIndex:
+								lightbox.currentIndex === 0 ? lightbox.photos.length - 1 : lightbox.currentIndex - 1
+						};
+					}
+				}}
+				class="absolute left-4 z-10 rounded-full bg-white/10 p-3 text-white transition-colors hover:bg-white/20"
+				aria-label="Vorige foto"
+			>
+				<ChevronLeft class="h-6 w-6" />
+			</button>
+
+			<button
+				onclick={() => {
+					if (lightbox) {
+						lightbox = {
+							photos: lightbox.photos,
+							currentIndex: (lightbox.currentIndex + 1) % lightbox.photos.length
+						};
+					}
+				}}
+				class="absolute right-4 z-10 rounded-full bg-white/10 p-3 text-white transition-colors hover:bg-white/20"
+				aria-label="Volgende foto"
+			>
+				<ChevronRight class="h-6 w-6" />
+			</button>
+
+			<!-- Photo counter -->
+			<div
+				class="absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white backdrop-blur-sm"
+			>
+				{lightbox.currentIndex + 1} / {lightbox.photos.length}
+			</div>
+		{/if}
+
 		<!-- Image (above backdrop via z-10) -->
 		<img
-			src="/api/uploads/{lightbox}"
-			alt="Vergroot bewijs foto"
+			src="/api/uploads/{lightbox.photos[lightbox.currentIndex]}"
+			alt="Vergroot bewijs foto {lightbox.currentIndex + 1}"
 			class="relative z-10 max-h-[90vh] max-w-full rounded-lg object-contain shadow-2xl"
 		/>
 	</div>

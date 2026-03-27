@@ -55,7 +55,7 @@
 	let submitTarget = $state<Opdracht | null>(null);
 	let infoTarget = $state<Opdracht | null>(null); // State for assignment details modal
 	let submitting = $state(false);
-	let photoPreview = $state<string | null>(null);
+	let photoPreviews = $state<string[]>([]);
 	let photoError = $state<string | null>(null);
 	let gpsCoords = $state<{ lat: number; lng: number } | null>(null);
 	let gpsLoading = $state(false);
@@ -77,7 +77,7 @@
 
 	function openSheet(item: Opdracht) {
 		submitTarget = item;
-		photoPreview = null;
+		photoPreviews = [];
 		photoError = null;
 		gpsCoords = null;
 		gpsError = null;
@@ -100,21 +100,55 @@
 
 	function handlePhotoChange(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
-		const file = input.files?.[0];
+		const files = input.files;
 		photoError = null;
-		if (!file) {
-			photoPreview = null;
+
+		if (!files || files.length === 0) {
+			photoPreviews = [];
 			return;
 		}
-		if (file.size > 10 * 1024 * 1024) {
-			photoError = 'De foto mag maximaal 10 MB zijn.';
+
+		if (files.length > 10) {
+			photoError = "Je kunt maximaal 10 foto's uploaden.";
 			input.value = '';
-			photoPreview = null;
+			photoPreviews = [];
 			return;
 		}
-		const reader = new FileReader();
-		reader.onload = (ev) => (photoPreview = ev.target?.result as string);
-		reader.readAsDataURL(file);
+
+		// Check each file size
+		for (let i = 0; i < files.length; i++) {
+			if (files[i].size > 10 * 1024 * 1024) {
+				photoError = 'Elke foto mag maximaal 10 MB zijn.';
+				input.value = '';
+				photoPreviews = [];
+				return;
+			}
+		}
+
+		// Read all files and create previews
+		const previews: string[] = [];
+		let loadedCount = 0;
+
+		for (let i = 0; i < files.length; i++) {
+			const reader = new FileReader();
+			reader.onload = (ev) => {
+				previews[i] = ev.target?.result as string;
+				loadedCount++;
+				if (loadedCount === files.length) {
+					photoPreviews = previews;
+				}
+			};
+			reader.readAsDataURL(files[i]);
+		}
+	}
+
+	function removePhoto(index: number) {
+		photoPreviews = photoPreviews.filter((_, i) => i !== index);
+		// Clear the file input if no photos remain
+		if (photoPreviews.length === 0) {
+			const input = document.getElementById('photo') as HTMLInputElement;
+			if (input) input.value = '';
+		}
 	}
 
 	function requestGps() {
@@ -332,36 +366,50 @@
 
 				<div class="flex flex-col gap-2">
 					<Label for="photo">
-						Foto <span class="text-destructive">*</span>
+						Foto's <span class="text-destructive">*</span>
+						<span class="text-xs font-normal text-muted-foreground">(maximaal 10)</span>
 					</Label>
 
-					{#if photoPreview}
-						<div class="relative overflow-hidden rounded-lg border border-border">
-							<img
-								src={photoPreview}
-								alt="Voorvertoning"
-								class="w-full object-cover"
-								style="max-height: 220px;"
-							/>
-							<button
-								type="button"
-								onclick={() => {
-									photoPreview = null;
-								}}
-								class="absolute top-2 right-2 rounded-md bg-background/80 p-1.5 text-xs text-muted-foreground backdrop-blur-sm hover:text-foreground"
-							>
-								Wijzigen
-							</button>
+					{#if photoPreviews.length > 0}
+						<div class="grid grid-cols-2 gap-2">
+							{#each photoPreviews as preview, index (index)}
+								<div class="relative overflow-hidden rounded-lg border border-border">
+									<img
+										src={preview}
+										alt="Voorvertoning {index + 1}"
+										class="w-full object-cover"
+										style="max-height: 160px;"
+									/>
+									<button
+										type="button"
+										onclick={() => removePhoto(index)}
+										class="text-destructive-foreground absolute top-2 right-2 rounded-md bg-destructive/80 p-1.5 text-xs backdrop-blur-sm hover:bg-destructive"
+									>
+										Verwijder
+									</button>
+								</div>
+							{/each}
 						</div>
+						{#if photoPreviews.length < 10}
+							<label
+								for="photo"
+								class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-4 py-3 text-center transition-colors hover:bg-muted/50"
+							>
+								<ImagePlus class="h-5 w-5 text-muted-foreground" />
+								<span class="text-sm text-muted-foreground">Meer foto's toevoegen</span>
+							</label>
+						{/if}
 					{:else}
 						<label
 							for="photo"
 							class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-4 py-8 text-center transition-colors hover:bg-muted/50"
 						>
 							<ImagePlus class="h-8 w-8 text-muted-foreground" />
-							<span class="text-sm font-medium text-foreground">Klik om een foto te kiezen</span>
-							<span class="text-xs text-muted-foreground">of maak een foto met je camera</span>
-							<span class="text-xs text-muted-foreground">JPG, PNG, WEBP, HEIC — max 10 MB</span>
+							<span class="text-sm font-medium text-foreground">Klik om foto's te kiezen</span>
+							<span class="text-xs text-muted-foreground">of maak foto's met je camera</span>
+							<span class="text-xs text-muted-foreground"
+								>JPG, PNG, WEBP, HEIC — max 10 MB per foto</span
+							>
 						</label>
 					{/if}
 
@@ -371,6 +419,7 @@
 						type="file"
 						accept="image/*"
 						capture="environment"
+						multiple
 						required
 						onchange={handlePhotoChange}
 						class="sr-only"
@@ -440,7 +489,11 @@
 					<Button type="button" variant="outline" class="flex-1" onclick={closeSheet}>
 						Annuleren
 					</Button>
-					<Button type="submit" class="flex-1 gap-2" disabled={submitting || !photoPreview}>
+					<Button
+						type="submit"
+						class="flex-1 gap-2"
+						disabled={submitting || photoPreviews.length === 0}
+					>
 						{#if submitting}
 							<Loader2 class="h-4 w-4 animate-spin" />
 							Versturen...
@@ -450,9 +503,14 @@
 						{/if}
 					</Button>
 				</div>
-				{#if !photoPreview}
+				{#if photoPreviews.length === 0}
 					<p class="mt-2 text-center text-xs text-muted-foreground">
-						Voeg eerst een foto toe om in te dienen.
+						Voeg eerst minimaal één foto toe om in te dienen.
+					</p>
+				{:else if photoPreviews.length > 0}
+					<p class="mt-2 text-center text-xs text-muted-foreground">
+						{photoPreviews.length}
+						{photoPreviews.length === 1 ? 'foto' : "foto's"} geselecteerd
 					</p>
 				{/if}
 			</div>

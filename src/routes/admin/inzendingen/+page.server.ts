@@ -11,7 +11,8 @@ export const load: PageServerLoad = async () => {
     with: {
       opdracht: true,
       team: true,
-      submitter: true
+      submitter: true,
+      photos: true
     }
   });
 

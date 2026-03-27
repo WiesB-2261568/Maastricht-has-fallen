@@ -81,7 +81,7 @@ export const inzending = pgTable('inzending', {
   submittedBy: text('submitted_by')
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
-  photoPath: text('photo_path').notNull(),
+  photoPath: text('photo_path').notNull(), // Deprecated: kept for backward compatibility, will use first photo from inzendingPhoto
   latitude: doublePrecision('latitude'),
   longitude: doublePrecision('longitude'),
   note: text('note'),
@@ -91,7 +91,17 @@ export const inzending = pgTable('inzending', {
   submittedAt: timestamp('submitted_at').defaultNow().notNull()
 });
 
-export const inzendingRelations = relations(inzending, ({ one }) => ({
+export const inzendingPhoto = pgTable('inzending_photo', {
+  id: serial('id').primaryKey(),
+  inzendingId: integer('inzending_id')
+    .notNull()
+    .references(() => inzending.id, { onDelete: 'cascade' }),
+  photoPath: text('photo_path').notNull(),
+  order: integer('order').notNull().default(0),
+  uploadedAt: timestamp('uploaded_at').defaultNow().notNull()
+});
+
+export const inzendingRelations = relations(inzending, ({ one, many }) => ({
   opdracht: one(opdracht, {
     fields: [inzending.opdrachtId],
     references: [opdracht.id]
@@ -103,6 +113,14 @@ export const inzendingRelations = relations(inzending, ({ one }) => ({
   submitter: one(user, {
     fields: [inzending.submittedBy],
     references: [user.id]
+  }),
+  photos: many(inzendingPhoto)
+}));
+
+export const inzendingPhotoRelations = relations(inzendingPhoto, ({ one }) => ({
+  inzending: one(inzending, {
+    fields: [inzendingPhoto.inzendingId],
+    references: [inzending.id]
   })
 }));
 
