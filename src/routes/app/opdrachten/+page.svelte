@@ -486,7 +486,6 @@
 						name="photo"
 						type="file"
 						accept="image/*"
-						capture="environment"
 						multiple
 						onchange={handlePhotoChange}
 						class="sr-only"
@@ -519,7 +518,6 @@
 							name="video"
 							type="file"
 							accept="video/*"
-							capture="environment"
 							onchange={handleVideoChange}
 							class="sr-only"
 						/>
