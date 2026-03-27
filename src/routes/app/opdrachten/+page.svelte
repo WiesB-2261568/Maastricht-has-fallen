@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import * as Card from '$lib/components/ui/card/index.js';
 	import * as Sheet from '$lib/components/ui/sheet/index.js';
+	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Label } from '$lib/components/ui/label/index.js';
@@ -18,7 +19,8 @@
 		Loader2,
 		AlertCircle,
 		ImagePlus,
-		Trophy
+		Trophy,
+		Info // Import the Info icon
 	} from '@lucide/svelte';
 
 	type Opdracht = {
@@ -49,8 +51,9 @@
 		form: { success?: boolean; opdrachtId?: number | null; error?: string } | null;
 	} = $props();
 
-	// Sheet state
+	// Sheet/Modal state
 	let submitTarget = $state<Opdracht | null>(null);
+	let infoTarget = $state<Opdracht | null>(null); // State for assignment details modal
 	let submitting = $state(false);
 	let photoPreview = $state<string | null>(null);
 	let photoError = $state<string | null>(null);
@@ -84,6 +87,15 @@
 
 	function closeSheet() {
 		submitTarget = null;
+	}
+
+	// Functions to open and close the assignment details modal
+	function openInfo(item: Opdracht) {
+		infoTarget = item;
+	}
+
+	function closeInfo() {
+		infoTarget = null;
 	}
 
 	function handlePhotoChange(e: Event) {
@@ -143,7 +155,6 @@
 
 <div class="min-h-screen px-4 py-8 md:px-6 md:py-12">
 	<div class="mx-auto max-w-4xl">
-		<!-- Header -->
 		<div class="mb-8">
 			<div class="mb-2 flex items-center gap-2">
 				<MapPin class="h-4 w-4 text-muted-foreground" />
@@ -161,7 +172,6 @@
 			</p>
 		</div>
 
-		<!-- Empty state -->
 		{#if data.opdrachten.length === 0}
 			<Card.Root class="border-dashed border-border/50">
 				<Card.Content class="flex flex-col items-center justify-center py-16 text-center">
@@ -201,10 +211,21 @@
 										? 'opacity-75'
 										: ''}"
 								>
-									<Card.Header class="pb-2">
+									<Card.Header
+										class="relative flex flex-row items-start justify-between space-y-0 pb-2"
+									>
 										<Card.Title class="line-clamp-2 text-base leading-snug">
 											{item.title}
 										</Card.Title>
+										<Button
+											variant="ghost"
+											size="icon"
+											class="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+											onclick={() => openInfo(item)}
+										>
+											<Info class="h-4 w-4" />
+											<span class="sr-only">Meer informatie</span>
+										</Button>
 									</Card.Header>
 									<Card.Content class="flex flex-1 flex-col gap-3 pt-0">
 										<p class="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
@@ -214,7 +235,6 @@
 										<div class="mt-auto flex items-center justify-between gap-2">
 											<Badge variant="secondary" class="text-xs">{item.points} punten</Badge>
 
-											<!-- Status / action -->
 											{#if submission?.status === 'approved'}
 												<Badge
 													class="gap-1.5 bg-green-500/15 text-green-700 hover:bg-green-500/15 dark:text-green-400"
@@ -262,7 +282,6 @@
 	</div>
 </div>
 
-<!-- Submit sheet -->
 <Sheet.Root
 	open={submitTarget !== null}
 	onOpenChange={(v: boolean) => {
@@ -270,7 +289,6 @@
 	}}
 >
 	<Sheet.Content side="right" class="flex w-full flex-col p-0 sm:max-w-md">
-		<!-- Fixed header -->
 		<Sheet.Header class="shrink-0 border-b border-border/40 px-6 py-4">
 			<Sheet.Title class="line-clamp-1">{submitTarget?.title ?? 'Opdracht voltooien'}</Sheet.Title>
 			<Sheet.Description>
@@ -278,7 +296,6 @@
 			</Sheet.Description>
 		</Sheet.Header>
 
-		<!-- Scrollable form -->
 		<form
 			method="POST"
 			action="?/submit"
@@ -301,7 +318,6 @@
 				<input type="hidden" name="latitude" value={gpsCoords?.lat ?? ''} />
 				<input type="hidden" name="longitude" value={gpsCoords?.lng ?? ''} />
 
-				<!-- Server error -->
 				{#if submitError}
 					<div
 						class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
@@ -311,14 +327,12 @@
 					</div>
 				{/if}
 
-				<!-- Photo upload -->
 				<div class="flex flex-col gap-2">
 					<Label for="photo">
 						Foto <span class="text-destructive">*</span>
 					</Label>
 
 					{#if photoPreview}
-						<!-- Preview -->
 						<div class="relative overflow-hidden rounded-lg border border-border">
 							<img
 								src={photoPreview}
@@ -364,7 +378,6 @@
 					{/if}
 				</div>
 
-				<!-- GPS location -->
 				<div class="flex flex-col gap-2">
 					<Label>Locatie</Label>
 					{#if gpsLoading}
@@ -408,7 +421,6 @@
 					{/if}
 				</div>
 
-				<!-- Optional note -->
 				<div class="flex flex-col gap-2">
 					<Label for="note">Opmerking <span class="text-muted-foreground">(optioneel)</span></Label>
 					<Textarea
@@ -420,7 +432,6 @@
 				</div>
 			</div>
 
-			<!-- Fixed footer -->
 			<div class="mt-auto shrink-0 border-t border-border/40 px-6 py-4">
 				<div class="flex gap-2">
 					<Button type="button" variant="outline" class="flex-1" onclick={closeSheet}>
@@ -445,3 +456,32 @@
 		</form>
 	</Sheet.Content>
 </Sheet.Root>
+
+<Dialog.Root
+	open={infoTarget !== null}
+	onOpenChange={(v: boolean) => {
+		if (!v) closeInfo();
+	}}
+>
+	<Dialog.Content class="flex h-[90vh] flex-col p-0 sm:max-w-[calc(100vw-2rem)]">
+		<Dialog.Header class="shrink-0 border-b border-border/40 px-6 py-4">
+			<Dialog.Title class="text-xl">{infoTarget?.title}</Dialog.Title>
+		</Dialog.Header>
+
+		<div class="flex flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
+			<div class="flex items-center gap-2">
+				<Badge variant="secondary">{infoTarget?.points} punten</Badge>
+				<Badge variant="outline"
+					>{infoTarget?.zone === 0 ? 'Alle zones' : `Zone ${infoTarget?.zone}`}</Badge
+				>
+			</div>
+
+			<div class="break-all whitespace-pre-wrap">
+				<h3 class="mb-2 text-sm font-semibold text-muted-foreground">Beschrijving</h3>
+				<p class="text-base leading-relaxed whitespace-pre-wrap text-foreground">
+					{infoTarget?.description}
+				</p>
+			</div>
+		</div>
+	</Dialog.Content>
+</Dialog.Root>
