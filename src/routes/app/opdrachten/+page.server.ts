@@ -1,12 +1,26 @@
 import { fail } from '@sveltejs/kit';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { existsSync } from 'node:fs';
 import { fileTypeFromBuffer } from 'file-type';
+import sharp from 'sharp';
+import ffmpeg from 'fluent-ffmpeg';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '$lib/server/db';
 import { inzending, inzendingPhoto, opdracht, teamMember } from '$lib/server/db/schema';
+
+// Helper om video compressie naar een Promise om te zetten
+function compressVideo(inputPath: string, outputPath: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    ffmpeg(inputPath)
+      .size('1080x?') // Resize naar 720p breedte, behoud aspect ratio
+      .videoCodec('libx264')
+      .addOptions(['-crf 28', '-preset faster']) // Goede balans tussen kwaliteit en bestandsgrootte
+      .on('end', () => resolve())
+      .on('error', (err) => reject(err))
+      .save(outputPath);
+  });
+}
 
 export const load: PageServerLoad = async ({ parent }) => {
   const { team } = await parent();
@@ -21,7 +35,6 @@ export const load: PageServerLoad = async ({ parent }) => {
     ? await db.select().from(inzending).where(eq(inzending.teamId, team.id))
     : [];
 
-  // Calculate team total points from approved submissions
   let teamPoints = 0;
   if (team) {
     const result = await db.execute(sql`
@@ -65,63 +78,7 @@ export const actions: Actions = {
       return fail(400, { opdrachtId, error: 'Minimaal één foto of video is verplicht.' });
     }
 
-    if (photos.length > 10) {
-      return fail(400, { opdrachtId, error: 'Je kunt maximaal 10 foto\'s uploaden.' });
-    }
-
-    const maxPhotoSize = 50 * 1024 * 1024; // 50 MB per photo
-    const maxVideoSize = 500 * 1024 * 1024; // 500 MB for video
-    const allowedImageMimes: Record<string, string> = {
-      'image/jpeg': 'jpg',
-      'image/png': 'png',
-      'image/webp': 'webp',
-      'image/heic': 'heic',
-      'image/heif': 'heif',
-    };
-    const allowedVideoMimes: Record<string, string> = {
-      'video/mp4': 'mp4',
-      'video/quicktime': 'mov',
-      'video/x-msvideo': 'avi',
-      'video/webm': 'webm',
-    };
-
-    // Validate and process all photos
-    const processedPhotos: { buffer: Buffer; ext: string }[] = [];
-    if (photos && photos.length > 0 && photos[0].size > 0) {
-      for (const photo of photos) {
-        if (photo.size > maxPhotoSize) {
-          return fail(400, { opdrachtId, error: 'Elke foto mag maximaal 50 MB zijn.' });
-        }
-
-        const buffer = Buffer.from(await photo.arrayBuffer());
-        const detected = await fileTypeFromBuffer(buffer);
-
-        if (!detected || !(detected.mime in allowedImageMimes)) {
-          return fail(400, { opdrachtId, error: 'Alleen echte afbeeldingen zijn toegestaan (JPG, PNG, WEBP, HEIC).' });
-        }
-
-        processedPhotos.push({ buffer, ext: allowedImageMimes[detected.mime] });
-      }
-    }
-
-    // Validate and process video
-    let processedVideo: { buffer: Buffer; ext: string } | null = null;
-    if (video && video.size > 0) {
-      if (video.size > maxVideoSize) {
-        return fail(400, { opdrachtId, error: 'De video mag maximaal 500 MB zijn.' });
-      }
-
-      const buffer = Buffer.from(await video.arrayBuffer());
-      const detected = await fileTypeFromBuffer(buffer);
-
-      if (!detected || !(detected.mime in allowedVideoMimes)) {
-        return fail(400, { opdrachtId, error: 'Alleen echte video\'s zijn toegestaan (MP4, MOV, AVI, WEBM).' });
-      }
-
-      processedVideo = { buffer, ext: allowedVideoMimes[detected.mime] };
-    }
-
-    // Check for existing non-rejected submission
+    // Check bestaande inzending
     const existing = await db.query.inzending.findFirst({
       where: and(
         eq(inzending.opdrachtId, opdrachtId),
@@ -134,39 +91,61 @@ export const actions: Actions = {
       return fail(400, { opdrachtId, error: 'Jullie team heeft deze opdracht al ingediend.' });
     }
 
-    // Save photos and video to private uploads/ directory (outside static/)
     const uploadsDir = join(process.cwd(), 'uploads');
     await mkdir(uploadsDir, { recursive: true });
 
     const photoFilenames: string[] = [];
-    for (const { buffer, ext } of processedPhotos) {
-      const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-      await writeFile(join(uploadsDir, filename), buffer);
-      photoFilenames.push(filename);
+
+    // --- FOTO COMPRESSIE MET SHARP ---
+    if (photos && photos.length > 0 && photos[0].size > 0) {
+      for (const photo of photos) {
+        const buffer = Buffer.from(await photo.arrayBuffer());
+        const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}.webp`;
+
+        // Comprimeer naar WebP, max 1600px breedte/hoogte
+        const compressedBuffer = await sharp(buffer)
+          .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 80 })
+          .toBuffer();
+
+        await writeFile(join(uploadsDir, filename), compressedBuffer);
+        photoFilenames.push(filename);
+      }
     }
 
+    // --- VIDEO COMPRESSIE MET FFMPEG ---
     let videoFilename: string | null = null;
-    if (processedVideo) {
-      videoFilename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${processedVideo.ext}`;
-      await writeFile(join(uploadsDir, videoFilename), processedVideo.buffer);
+    if (video && video.size > 0) {
+      const tempFilename = `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const tempPath = join(uploadsDir, tempFilename);
+      videoFilename = `${Date.now()}-${Math.random().toString(36).slice(2)}.mp4`;
+      const finalPath = join(uploadsDir, videoFilename);
+
+      try {
+        const videoBuffer = Buffer.from(await video.arrayBuffer());
+        await writeFile(tempPath, videoBuffer);
+        await compressVideo(tempPath, finalPath);
+        await unlink(tempPath); // Verwijder originele zware upload
+      } catch (err) {
+        console.error("Video compression error:", err);
+        return fail(500, { opdrachtId, error: 'Video verwerking mislukt.' });
+      }
     }
 
     const lat = parseFloat(latStr);
     const lng = parseFloat(lngStr);
 
-    // Insert submission with first photo as primary (for backward compatibility)
     const [newInzending] = await db.insert(inzending).values({
       opdrachtId,
       teamId: membership.teamId,
       submittedBy: locals.user.id,
-      photoPath: photoFilenames[0] || null, // First photo as primary or null if only video
+      photoPath: photoFilenames[0] || null,
       videoPath: videoFilename,
       latitude: isNaN(lat) ? null : lat,
       longitude: isNaN(lng) ? null : lng,
       note: note || null
     }).returning();
 
-    // Insert all photos into inzending_photo table
     if (photoFilenames.length > 0) {
       await db.insert(inzendingPhoto).values(
         photoFilenames.map((filename, index) => ({
