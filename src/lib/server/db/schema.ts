@@ -81,7 +81,8 @@ export const inzending = pgTable('inzending', {
   submittedBy: text('submitted_by')
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
-  photoPath: text('photo_path').notNull(), // Deprecated: kept for backward compatibility, will use first photo from inzendingPhoto
+  photoPath: text('photo_path'), // Deprecated: kept for backward compatibility, will use first photo from inzendingPhoto. Nullable for video-only submissions.
+  videoPath: text('video_path'),
   latitude: doublePrecision('latitude'),
   longitude: doublePrecision('longitude'),
   note: text('note'),

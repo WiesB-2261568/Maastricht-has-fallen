@@ -51,6 +51,7 @@ export const actions: Actions = {
     const formData = await request.formData();
     const opdrachtIdRaw = formData.get('opdrachtId') as string;
     const photos = formData.getAll('photo') as File[];
+    const video = formData.get('video') as File | null;
     const latStr = (formData.get('latitude') as string) ?? '';
     const lngStr = (formData.get('longitude') as string) ?? '';
     const note = ((formData.get('note') as string) ?? '').trim();
@@ -60,38 +61,64 @@ export const actions: Actions = {
       return fail(400, { opdrachtId: null, error: 'Ongeldige opdracht.' });
     }
 
-    if (!photos || photos.length === 0 || photos[0].size === 0) {
-      return fail(400, { opdrachtId, error: 'Minimaal één foto is verplicht.' });
+    if ((!photos || photos.length === 0 || photos[0].size === 0) && (!video || video.size === 0)) {
+      return fail(400, { opdrachtId, error: 'Minimaal één foto of video is verplicht.' });
     }
 
     if (photos.length > 10) {
       return fail(400, { opdrachtId, error: 'Je kunt maximaal 10 foto\'s uploaden.' });
     }
 
-    const maxSize = 10 * 1024 * 1024; // 10 MB per photo
-    const allowedMimes: Record<string, string> = {
+    const maxPhotoSize = 50 * 1024 * 1024; // 50 MB per photo
+    const maxVideoSize = 500 * 1024 * 1024; // 500 MB for video
+    const allowedImageMimes: Record<string, string> = {
       'image/jpeg': 'jpg',
       'image/png': 'png',
       'image/webp': 'webp',
       'image/heic': 'heic',
       'image/heif': 'heif',
     };
+    const allowedVideoMimes: Record<string, string> = {
+      'video/mp4': 'mp4',
+      'video/quicktime': 'mov',
+      'video/x-msvideo': 'avi',
+      'video/webm': 'webm',
+    };
 
     // Validate and process all photos
     const processedPhotos: { buffer: Buffer; ext: string }[] = [];
-    for (const photo of photos) {
-      if (photo.size > maxSize) {
-        return fail(400, { opdrachtId, error: 'Elke foto mag maximaal 10 MB zijn.' });
+    if (photos && photos.length > 0 && photos[0].size > 0) {
+      for (const photo of photos) {
+        if (photo.size > maxPhotoSize) {
+          return fail(400, { opdrachtId, error: 'Elke foto mag maximaal 50 MB zijn.' });
+        }
+
+        const buffer = Buffer.from(await photo.arrayBuffer());
+        const detected = await fileTypeFromBuffer(buffer);
+
+        if (!detected || !(detected.mime in allowedImageMimes)) {
+          return fail(400, { opdrachtId, error: 'Alleen echte afbeeldingen zijn toegestaan (JPG, PNG, WEBP, HEIC).' });
+        }
+
+        processedPhotos.push({ buffer, ext: allowedImageMimes[detected.mime] });
+      }
+    }
+
+    // Validate and process video
+    let processedVideo: { buffer: Buffer; ext: string } | null = null;
+    if (video && video.size > 0) {
+      if (video.size > maxVideoSize) {
+        return fail(400, { opdrachtId, error: 'De video mag maximaal 500 MB zijn.' });
       }
 
-      const buffer = Buffer.from(await photo.arrayBuffer());
+      const buffer = Buffer.from(await video.arrayBuffer());
       const detected = await fileTypeFromBuffer(buffer);
 
-      if (!detected || !(detected.mime in allowedMimes)) {
-        return fail(400, { opdrachtId, error: 'Alleen echte afbeeldingen zijn toegestaan (JPG, PNG, WEBP, HEIC).' });
+      if (!detected || !(detected.mime in allowedVideoMimes)) {
+        return fail(400, { opdrachtId, error: 'Alleen echte video\'s zijn toegestaan (MP4, MOV, AVI, WEBM).' });
       }
 
-      processedPhotos.push({ buffer, ext: allowedMimes[detected.mime] });
+      processedVideo = { buffer, ext: allowedVideoMimes[detected.mime] };
     }
 
     // Check for existing non-rejected submission
@@ -107,7 +134,7 @@ export const actions: Actions = {
       return fail(400, { opdrachtId, error: 'Jullie team heeft deze opdracht al ingediend.' });
     }
 
-    // Save photos to private uploads/ directory (outside static/)
+    // Save photos and video to private uploads/ directory (outside static/)
     const uploadsDir = join(process.cwd(), 'uploads');
     await mkdir(uploadsDir, { recursive: true });
 
@@ -118,6 +145,12 @@ export const actions: Actions = {
       photoFilenames.push(filename);
     }
 
+    let videoFilename: string | null = null;
+    if (processedVideo) {
+      videoFilename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${processedVideo.ext}`;
+      await writeFile(join(uploadsDir, videoFilename), processedVideo.buffer);
+    }
+
     const lat = parseFloat(latStr);
     const lng = parseFloat(lngStr);
 
@@ -126,20 +159,23 @@ export const actions: Actions = {
       opdrachtId,
       teamId: membership.teamId,
       submittedBy: locals.user.id,
-      photoPath: photoFilenames[0], // First photo as primary
+      photoPath: photoFilenames[0] || null, // First photo as primary or null if only video
+      videoPath: videoFilename,
       latitude: isNaN(lat) ? null : lat,
       longitude: isNaN(lng) ? null : lng,
       note: note || null
     }).returning();
 
     // Insert all photos into inzending_photo table
-    await db.insert(inzendingPhoto).values(
-      photoFilenames.map((filename, index) => ({
-        inzendingId: newInzending.id,
-        photoPath: filename,
-        order: index
-      }))
-    );
+    if (photoFilenames.length > 0) {
+      await db.insert(inzendingPhoto).values(
+        photoFilenames.map((filename, index) => ({
+          inzendingId: newInzending.id,
+          photoPath: filename,
+          order: index
+        }))
+      );
+    }
 
     return { success: true, opdrachtId };
   }

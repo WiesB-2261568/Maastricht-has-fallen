@@ -55,8 +55,12 @@
 	let submitTarget = $state<Opdracht | null>(null);
 	let infoTarget = $state<Opdracht | null>(null); // State for assignment details modal
 	let submitting = $state(false);
+	let photoFiles = $state<File[]>([]);
 	let photoPreviews = $state<string[]>([]);
 	let photoError = $state<string | null>(null);
+	let videoFile = $state<File | null>(null);
+	let videoPreview = $state<string | null>(null);
+	let videoError = $state<string | null>(null);
 	let gpsCoords = $state<{ lat: number; lng: number } | null>(null);
 	let gpsLoading = $state(false);
 	let gpsError = $state<string | null>(null);
@@ -79,6 +83,8 @@
 		submitTarget = item;
 		photoPreviews = [];
 		photoError = null;
+		videoPreview = null;
+		videoError = null;
 		gpsCoords = null;
 		gpsError = null;
 		submitError = null;
@@ -87,6 +93,15 @@
 
 	function closeSheet() {
 		submitTarget = null;
+		photoFiles = [];
+		photoPreviews = [];
+		photoError = null;
+		videoFile = null;
+		videoPreview = null;
+		videoError = null;
+		gpsCoords = null;
+		gpsError = null;
+		submitError = null;
 	}
 
 	// Functions to open and close the assignment details modal
@@ -104,6 +119,7 @@
 		photoError = null;
 
 		if (!files || files.length === 0) {
+			photoFiles = [];
 			photoPreviews = [];
 			return;
 		}
@@ -111,19 +127,24 @@
 		if (files.length > 10) {
 			photoError = "Je kunt maximaal 10 foto's uploaden.";
 			input.value = '';
+			photoFiles = [];
 			photoPreviews = [];
 			return;
 		}
 
 		// Check each file size
 		for (let i = 0; i < files.length; i++) {
-			if (files[i].size > 10 * 1024 * 1024) {
-				photoError = 'Elke foto mag maximaal 10 MB zijn.';
+			if (files[i].size > 50 * 1024 * 1024) {
+				photoError = 'Elke foto mag maximaal 50 MB zijn.';
 				input.value = '';
+				photoFiles = [];
 				photoPreviews = [];
 				return;
 			}
 		}
+
+		// Store files in state
+		photoFiles = Array.from(files);
 
 		// Read all files and create previews
 		const previews: string[] = [];
@@ -143,12 +164,47 @@
 	}
 
 	function removePhoto(index: number) {
+		photoFiles = photoFiles.filter((_, i) => i !== index);
 		photoPreviews = photoPreviews.filter((_, i) => i !== index);
 		// Clear the file input if no photos remain
-		if (photoPreviews.length === 0) {
+		if (photoFiles.length === 0) {
 			const input = document.getElementById('photo') as HTMLInputElement;
 			if (input) input.value = '';
 		}
+	}
+
+	function handleVideoChange(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		videoError = null;
+
+		if (!file) {
+			videoFile = null;
+			videoPreview = null;
+			return;
+		}
+
+		if (file.size > 500 * 1024 * 1024) {
+			videoError = 'De video mag maximaal 500 MB zijn.';
+			input.value = '';
+			videoFile = null;
+			videoPreview = null;
+			return;
+		}
+
+		// Store file in state
+		videoFile = file;
+
+		const reader = new FileReader();
+		reader.onload = (ev) => (videoPreview = ev.target?.result as string);
+		reader.readAsDataURL(file);
+	}
+
+	function removeVideo() {
+		videoFile = null;
+		videoPreview = null;
+		const input = document.getElementById('video') as HTMLInputElement;
+		if (input) input.value = '';
 	}
 
 	function requestGps() {
@@ -338,9 +394,21 @@
 			action="?/submit"
 			enctype="multipart/form-data"
 			class="flex flex-1 flex-col overflow-y-auto"
-			use:enhance={() => {
+			use:enhance={({ formData }) => {
 				submitting = true;
 				submitError = null;
+
+				// Add photo files from state
+				formData.delete('photo');
+				for (const file of photoFiles) {
+					formData.append('photo', file);
+				}
+
+				// Add video file from state
+				if (videoFile) {
+					formData.set('video', videoFile);
+				}
+
 				return async ({ result, update }) => {
 					submitting = false;
 					if (result.type === 'success') {
@@ -408,7 +476,7 @@
 							<span class="text-sm font-medium text-foreground">Klik om foto's te kiezen</span>
 							<span class="text-xs text-muted-foreground">of maak foto's met je camera</span>
 							<span class="text-xs text-muted-foreground"
-								>JPG, PNG, WEBP, HEIC — max 10 MB per foto</span
+								>JPG, PNG, WEBP, HEIC — max 50 MB per foto</span
 							>
 						</label>
 					{/if}
@@ -420,7 +488,6 @@
 						accept="image/*"
 						capture="environment"
 						multiple
-						required
 						onchange={handlePhotoChange}
 						class="sr-only"
 					/>
@@ -429,6 +496,63 @@
 						<p class="text-xs text-destructive">{photoError}</p>
 					{/if}
 				</div>
+
+				{#if !videoPreview}
+					<div class="flex flex-col gap-2">
+						<Label for="video">
+							Video <span class="text-xs font-normal text-muted-foreground">(optioneel, max 1)</span
+							>
+						</Label>
+
+						<label
+							for="video"
+							class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-4 py-8 text-center transition-colors hover:bg-muted/50"
+						>
+							<ImagePlus class="h-8 w-8 text-muted-foreground" />
+							<span class="text-sm font-medium text-foreground">Klik om een video te kiezen</span>
+							<span class="text-xs text-muted-foreground">of neem een video op met je camera</span>
+							<span class="text-xs text-muted-foreground">MP4, MOV, AVI, WEBM — max 500 MB</span>
+						</label>
+
+						<input
+							id="video"
+							name="video"
+							type="file"
+							accept="video/*"
+							capture="environment"
+							onchange={handleVideoChange}
+							class="sr-only"
+						/>
+
+						{#if videoError}
+							<p class="text-xs text-destructive">{videoError}</p>
+						{/if}
+					</div>
+				{:else}
+					<div class="flex flex-col gap-2">
+						<Label>Video</Label>
+						<div class="relative overflow-hidden rounded-lg border border-border">
+							<video
+								src={videoPreview}
+								controls
+								class="w-full object-cover"
+								style="max-height: 220px;"
+							>
+								<track kind="captions" />
+							</video>
+							<button
+								type="button"
+								onclick={removeVideo}
+								class="text-destructive-foreground absolute top-2 right-2 rounded-md bg-destructive/80 p-1.5 text-xs backdrop-blur-sm hover:bg-destructive"
+							>
+								Verwijder
+							</button>
+						</div>
+						<p class="text-xs text-muted-foreground">
+							✓ Video geselecteerd. Je kunt slechts 1 video per inzending uploaden.
+						</p>
+					</div>
+				{/if}
 
 				<div class="flex flex-col gap-2">
 					<Label>Locatie</Label>
@@ -492,7 +616,7 @@
 					<Button
 						type="submit"
 						class="flex-1 gap-2"
-						disabled={submitting || photoPreviews.length === 0}
+						disabled={submitting || (photoFiles.length === 0 && !videoFile)}
 					>
 						{#if submitting}
 							<Loader2 class="h-4 w-4 animate-spin" />
@@ -503,14 +627,23 @@
 						{/if}
 					</Button>
 				</div>
-				{#if photoPreviews.length === 0}
+				{#if photoFiles.length === 0 && !videoFile}
 					<p class="mt-2 text-center text-xs text-muted-foreground">
-						Voeg eerst minimaal één foto toe om in te dienen.
+						Voeg eerst minimaal één foto of video toe om in te dienen.
 					</p>
-				{:else if photoPreviews.length > 0}
+				{:else}
 					<p class="mt-2 text-center text-xs text-muted-foreground">
-						{photoPreviews.length}
-						{photoPreviews.length === 1 ? 'foto' : "foto's"} geselecteerd
+						{#if photoFiles.length > 0}
+							{photoFiles.length}
+							{photoFiles.length === 1 ? 'foto' : "foto's"}
+						{/if}
+						{#if photoFiles.length > 0 && videoFile}
+							{' '}&{' '}
+						{/if}
+						{#if videoFile}
+							1 video
+						{/if}
+						{' '}geselecteerd
 					</p>
 				{/if}
 			</div>

@@ -35,7 +35,8 @@
 
 	type Inzending = {
 		id: number;
-		photoPath: string;
+		photoPath: string | null;
+		videoPath: string | null;
 		latitude: number | null;
 		longitude: number | null;
 		note: string | null;
@@ -65,22 +66,25 @@
 	let filter = $state<Filter>('pending');
 	let processing = $state<number | null>(null);
 	let imageErrors = $state<Set<number>>(new Set());
-	let lightbox = $state<{ photos: string[]; currentIndex: number } | null>(null);
-	let currentPhotoIndex = $state<Record<number, number>>({});
+	let lightbox = $state<{
+		media: { type: 'photo' | 'video'; path: string }[];
+		currentIndex: number;
+	} | null>(null);
+	let currentMediaIndex = $state<Record<number, number>>({});
 
-	function openLightbox(photos: string[], index: number) {
-		lightbox = { photos, currentIndex: index };
+	function openLightbox(media: { type: 'photo' | 'video'; path: string }[], index: number) {
+		lightbox = { media, currentIndex: index };
 	}
 
-	function nextPhoto(inzendingId: number, maxIndex: number) {
-		const current = currentPhotoIndex[inzendingId] ?? 0;
-		currentPhotoIndex = { ...currentPhotoIndex, [inzendingId]: (current + 1) % (maxIndex + 1) };
+	function nextMedia(inzendingId: number, maxIndex: number) {
+		const current = currentMediaIndex[inzendingId] ?? 0;
+		currentMediaIndex = { ...currentMediaIndex, [inzendingId]: (current + 1) % (maxIndex + 1) };
 	}
 
-	function prevPhoto(inzendingId: number, maxIndex: number) {
-		const current = currentPhotoIndex[inzendingId] ?? 0;
-		currentPhotoIndex = {
-			...currentPhotoIndex,
+	function prevMedia(inzendingId: number, maxIndex: number) {
+		const current = currentMediaIndex[inzendingId] ?? 0;
+		currentMediaIndex = {
+			...currentMediaIndex,
 			[inzendingId]: current === 0 ? maxIndex : current - 1
 		};
 	}
@@ -89,7 +93,28 @@
 		if (item.photos && item.photos.length > 0) {
 			return item.photos.sort((a, b) => a.order - b.order).map((p) => p.photoPath);
 		}
-		return [item.photoPath];
+		if (item.photoPath) {
+			return [item.photoPath];
+		}
+		return [];
+	}
+
+	// Get all media (photos + video) for unified carousel
+	function getMedia(item: Inzending): { type: 'photo' | 'video'; path: string }[] {
+		const media: { type: 'photo' | 'video'; path: string }[] = [];
+
+		// Add all photos
+		const photos = getPhotos(item);
+		photos.forEach((path) => {
+			media.push({ type: 'photo', path });
+		});
+
+		// Add video if exists
+		if (item.videoPath) {
+			media.push({ type: 'video', path: item.videoPath });
+		}
+
+		return media;
 	}
 
 	function closeLightbox() {
@@ -240,63 +265,89 @@
 						</div>
 
 						<div class="flex flex-col gap-0 sm:flex-row">
-							<!-- Photo -->
-							<div class="w-full shrink-0 p-4 sm:w-48 sm:py-4 sm:pr-0 sm:pl-4">
-								{#if imageErrors.has(item.id)}
-									<div
-										class="flex h-full min-h-36 items-center justify-center rounded-lg bg-muted/50"
-									>
-										<div class="flex flex-col items-center gap-2 text-muted-foreground">
-											<ImageOff class="h-8 w-8" />
-											<span class="text-xs">Foto niet beschikbaar</span>
-										</div>
-									</div>
-								{:else}
+							<!-- Media (Photos + Video combined) -->
+							{#if getMedia(item).length > 0}
+								<div class="w-full shrink-0 p-4 sm:w-64 sm:py-4 sm:pr-0 sm:pl-4">
 									<div class="relative">
 										<button
 											type="button"
-											onclick={() => openLightbox(getPhotos(item), currentPhotoIndex[item.id] ?? 0)}
+											onclick={() => openLightbox(getMedia(item), currentMediaIndex[item.id] ?? 0)}
 											class="group relative block overflow-hidden rounded-lg transition-transform hover:scale-[1.02] active:scale-[0.98]"
 										>
-											<img
-												src="/api/uploads/{getPhotos(item)[currentPhotoIndex[item.id] ?? 0]}"
-												alt="Bewijs foto {(currentPhotoIndex[item.id] ?? 0) + 1}"
-												class="h-full w-full object-cover sm:min-h-36"
-												style="max-height: 220px;"
-												onerror={() => handleImageError(item.id)}
-											/>
-											<div
-												class="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100"
-											>
-												<ZoomIn class="h-6 w-6 text-white" />
-											</div>
+											{#if getMedia(item)[currentMediaIndex[item.id] ?? 0].type === 'photo'}
+												{#if imageErrors.has(item.id)}
+													<div
+														class="flex h-full min-h-36 items-center justify-center rounded-lg bg-muted/50"
+													>
+														<div class="flex flex-col items-center gap-2 text-muted-foreground">
+															<ImageOff class="h-8 w-8" />
+															<span class="text-xs">Media niet beschikbaar</span>
+														</div>
+													</div>
+												{:else}
+													<img
+														src="/api/uploads/{getMedia(item)[currentMediaIndex[item.id] ?? 0]
+															.path}"
+														alt="Bewijs foto {(currentMediaIndex[item.id] ?? 0) + 1}"
+														class="h-full w-full object-cover sm:min-h-36"
+														style="max-height: 220px;"
+														onerror={() => handleImageError(item.id)}
+													/>
+													<div
+														class="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100"
+													>
+														<ZoomIn class="h-6 w-6 text-white" />
+													</div>
+												{/if}
+											{:else}
+												<video
+													src="/api/uploads/{getMedia(item)[currentMediaIndex[item.id] ?? 0].path}"
+													class="h-full w-full object-cover sm:min-h-36"
+													style="max-height: 220px;"
+													muted
+												>
+													<track kind="captions" />
+												</video>
+												<div
+													class="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100"
+												>
+													<ZoomIn class="h-6 w-6 text-white" />
+												</div>
+											{/if}
 										</button>
-										{#if getPhotos(item).length > 1}
+										{#if getMedia(item).length > 1}
 											<div
 												class="absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/60 px-2 py-1 backdrop-blur-sm"
 											>
 												<button
 													type="button"
-													onclick={() => prevPhoto(item.id, getPhotos(item).length - 1)}
+													onclick={() => prevMedia(item.id, getMedia(item).length - 1)}
 													class="text-white hover:text-white/80"
 												>
 													<ChevronLeft class="h-4 w-4" />
 												</button>
 												<span class="text-xs text-white">
-													{(currentPhotoIndex[item.id] ?? 0) + 1}/{getPhotos(item).length}
+													{(currentMediaIndex[item.id] ?? 0) + 1}/{getMedia(item).length}
 												</span>
 												<button
 													type="button"
-													onclick={() => nextPhoto(item.id, getPhotos(item).length - 1)}
+													onclick={() => nextMedia(item.id, getMedia(item).length - 1)}
 													class="text-white hover:text-white/80"
 												>
 													<ChevronRight class="h-4 w-4" />
 												</button>
 											</div>
 										{/if}
+										{#if getMedia(item)[currentMediaIndex[item.id] ?? 0].type === 'video'}
+											<div
+												class="absolute top-2 left-2 rounded-md bg-black/60 px-2 py-1 text-xs text-white backdrop-blur-sm"
+											>
+												📹 Video
+											</div>
+										{/if}
 									</div>
-								{/if}
-							</div>
+								</div>
+							{/if}
 
 							<!-- Details -->
 							<div class="flex flex-1 flex-col gap-4 p-5">
@@ -449,29 +500,47 @@
 			aria-label="Lightbox sluiten"
 		></button>
 
-		<!-- Close button -->
+		<!-- Media (Photo or Video) - Lower z-index -->
+		{#if lightbox.media[lightbox.currentIndex].type === 'photo'}
+			<img
+				src="/api/uploads/{lightbox.media[lightbox.currentIndex].path}"
+				alt="Vergroot bewijs foto {lightbox.currentIndex + 1}"
+				class="relative z-[5] max-h-[90vh] max-w-full rounded-lg object-contain shadow-2xl"
+			/>
+		{:else}
+			<video
+				src="/api/uploads/{lightbox.media[lightbox.currentIndex].path}"
+				controls
+				autoplay
+				class="relative z-[5] max-h-[90vh] max-w-full rounded-lg shadow-2xl"
+			>
+				<track kind="captions" />
+			</video>
+		{/if}
+
+		<!-- Close button - Higher z-index to be above media -->
 		<button
 			onclick={closeLightbox}
-			class="absolute top-4 right-4 z-10 rounded-full bg-white/10 p-2 text-white transition-colors hover:bg-white/20"
+			class="absolute top-4 right-4 z-[20] rounded-full bg-white/10 p-2 text-white transition-colors hover:bg-white/20"
 			aria-label="Sluiten"
 		>
 			<X class="h-5 w-5" />
 		</button>
 
-		<!-- Navigation buttons for multiple photos -->
-		{#if lightbox.photos.length > 1}
+		<!-- Navigation buttons for multiple media items - Higher z-index to be above media -->
+		{#if lightbox.media.length > 1}
 			<button
 				onclick={() => {
 					if (lightbox) {
 						lightbox = {
-							photos: lightbox.photos,
+							media: lightbox.media,
 							currentIndex:
-								lightbox.currentIndex === 0 ? lightbox.photos.length - 1 : lightbox.currentIndex - 1
+								lightbox.currentIndex === 0 ? lightbox.media.length - 1 : lightbox.currentIndex - 1
 						};
 					}
 				}}
-				class="absolute left-4 z-10 rounded-full bg-white/10 p-3 text-white transition-colors hover:bg-white/20"
-				aria-label="Vorige foto"
+				class="absolute left-4 z-[20] rounded-full bg-white/10 p-3 text-white transition-colors hover:bg-white/20"
+				aria-label="Vorige media"
 			>
 				<ChevronLeft class="h-6 w-6" />
 			</button>
@@ -480,30 +549,28 @@
 				onclick={() => {
 					if (lightbox) {
 						lightbox = {
-							photos: lightbox.photos,
-							currentIndex: (lightbox.currentIndex + 1) % lightbox.photos.length
+							media: lightbox.media,
+							currentIndex: (lightbox.currentIndex + 1) % lightbox.media.length
 						};
 					}
 				}}
-				class="absolute right-4 z-10 rounded-full bg-white/10 p-3 text-white transition-colors hover:bg-white/20"
-				aria-label="Volgende foto"
+				class="absolute right-4 z-[20] rounded-full bg-white/10 p-3 text-white transition-colors hover:bg-white/20"
+				aria-label="Volgende media"
 			>
 				<ChevronRight class="h-6 w-6" />
 			</button>
 
-			<!-- Photo counter -->
+			<!-- Media counter with type indicator - Higher z-index to be above media -->
 			<div
-				class="absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white backdrop-blur-sm"
+				class="absolute bottom-4 left-1/2 z-[20] -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white backdrop-blur-sm"
 			>
-				{lightbox.currentIndex + 1} / {lightbox.photos.length}
+				{#if lightbox.media[lightbox.currentIndex].type === 'video'}
+					📹 Video
+				{:else}
+					📷 Foto
+				{/if}
+				· {lightbox.currentIndex + 1} / {lightbox.media.length}
 			</div>
 		{/if}
-
-		<!-- Image (above backdrop via z-10) -->
-		<img
-			src="/api/uploads/{lightbox.photos[lightbox.currentIndex]}"
-			alt="Vergroot bewijs foto {lightbox.currentIndex + 1}"
-			class="relative z-10 max-h-[90vh] max-w-full rounded-lg object-contain shadow-2xl"
-		/>
 	</div>
 {/if}
