@@ -186,7 +186,7 @@
 				</Card.Content>
 			</Card.Root>
 		{:else}
-			<div class="space-y-8 md:space-y-10">
+			<div class="space-y-16 md:space-y-10">
 				{#each groupedZones as { zone, items } (zone)}
 					<section>
 						<div class="mb-4 flex items-center gap-3">
@@ -479,7 +479,7 @@
 				>
 			</div>
 
-			<div class="break-all whitespace-pre-wrap">
+			<div class="whitespace-pre-wrap">
 				<h3 class="mb-2 text-sm font-semibold text-muted-foreground">Beschrijving</h3>
 				<p class="text-base leading-relaxed whitespace-pre-wrap text-foreground">
 					{infoTarget?.description}
