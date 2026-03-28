@@ -9,19 +9,6 @@ import type { Actions, PageServerLoad } from './$types';
 import { db } from '$lib/server/db';
 import { inzending, inzendingPhoto, opdracht, teamMember } from '$lib/server/db/schema';
 
-// Helper om video compressie naar een Promise om te zetten
-function compressVideo(inputPath: string, outputPath: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    ffmpeg(inputPath)
-      .size('1080x?') // Resize naar 720p breedte, behoud aspect ratio
-      .videoCodec('libx264')
-      .addOptions(['-crf 23', '-preset faster']) // Goede balans tussen kwaliteit en bestandsgrootte
-      .on('end', () => resolve())
-      .on('error', (err) => reject(err))
-      .save(outputPath);
-  });
-}
-
 export const load: PageServerLoad = async ({ parent }) => {
   const { team } = await parent();
 
@@ -113,24 +100,22 @@ export const actions: Actions = {
       }
     }
 
-    // --- VIDEO COMPRESSIE MET FFMPEG ---
-    let videoFilename: string | null = null;
-    if (video && video.size > 0) {
-      const tempFilename = `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const tempPath = join(uploadsDir, tempFilename);
-      videoFilename = `${Date.now()}-${Math.random().toString(36).slice(2)}.mp4`;
-      const finalPath = join(uploadsDir, videoFilename);
+    // --- VIDEO UPLOAD (ZONDER COMPRESSIE) ---
+        let videoFilename: string | null = null;
+        if (video && video.size > 0) {
+          // Pak de originele extensie, of val terug op mp4
+          const extension = video.name.split('.').pop() || 'mp4';
+          videoFilename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
+          const finalPath = join(uploadsDir, videoFilename);
 
-      try {
-        const videoBuffer = Buffer.from(await video.arrayBuffer());
-        await writeFile(tempPath, videoBuffer);
-        await compressVideo(tempPath, finalPath);
-        await unlink(tempPath); // Verwijder originele zware upload
-      } catch (err) {
-        console.error("Video compression error:", err);
-        return fail(500, { opdrachtId, error: 'Video verwerking mislukt.' });
-      }
-    }
+          try {
+            const videoBuffer = Buffer.from(await video.arrayBuffer());
+            await writeFile(finalPath, videoBuffer);
+          } catch (err) {
+            console.error("Video opslaan error:", err);
+            return fail(500, { opdrachtId, error: 'Video verwerking mislukt.' });
+          }
+        }
 
     const lat = parseFloat(latStr);
     const lng = parseFloat(lngStr);

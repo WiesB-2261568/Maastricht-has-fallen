@@ -342,7 +342,7 @@
 		<Sheet.Header class="shrink-0 border-b border-border/40 px-6 py-4">
 			<Sheet.Title class="line-clamp-1">{submitTarget?.title ?? 'Opdracht voltooien'}</Sheet.Title>
 			<Sheet.Description
-				>Maak bewijs. Je locatie en bestanden worden gecomprimeerd verzonden.</Sheet.Description
+				>Maak bewijs. Je locatie en bestanden worden verzonden.</Sheet.Description
 			>
 		</Sheet.Header>
 
